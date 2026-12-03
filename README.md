@@ -37,6 +37,14 @@ git push -u origin main
 2. Haz clic en **Add New → Project** y selecciona tu repositorio `radar-guarico`.
 3. *(Opcional recomendado)* En **Environment Variables**, agrega:
    - `FLASK_SECRET_KEY`: una clave secreta larga aleatoria para mantener las sesiones activas.
+   - `FIREBASE_SERVICE_ACCOUNT_JSON`: el contenido completo del archivo JSON de cuenta de servicio de Firebase (para guardar datos y usuarios en Firestore de forma permanente).
 4. Haz clic en **Deploy**. Vercel usará `vercel.json` y `api/index.py` automáticamente.
 
-> **Nota sobre persistencia en Vercel:** En Vercel el almacenamiento del servidor (`/tmp`) es temporal. Para conservar avances de forma permanente entre sesiones o dispositivos, usa **💾 Guardar lo que llevo** (guarda en tu navegador) y **📁 Copia (.json)** para respaldar o compartir tus datos.
+### 3. Conectar Firebase (Cloud Firestore)
+
+1. Crea un proyecto en [console.firebase.google.com](https://console.firebase.google.com) y activa **Firestore Database** (modo producción).
+2. Ve a **Configuración del proyecto (⚙️) → Cuentas de servicio → Generar nueva clave privada** (descargará un `.json`).
+3. **En Vercel:** pega todo el contenido de ese `.json` en la variable de entorno `FIREBASE_SERVICE_ACCOUNT_JSON` y redespliega.
+4. **En local (opcional):** guarda ese archivo como `firebase-credentials.json` en la raíz del proyecto (está ignorado en `.gitignore` para no subir claves a GitHub).
+
+> Con Firebase conectado, cada vez que subas un Excel, edites un punto, pulses **💾 Guardar lo que llevo** o crees usuarios, todo quedará guardado en la base de datos en la nube.

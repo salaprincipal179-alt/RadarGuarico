@@ -8,6 +8,7 @@
         "includeFiles": [
           "app.py",
           "procesar.py",
+          "firebase_store.py",
           "index.html",
           "logo_radar_guarico.jpg",
           "salidas/datos_guarico.json"

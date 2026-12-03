@@ -19,6 +19,7 @@ from flask import Flask, abort, jsonify, request, send_file, send_from_directory
 from werkzeug.security import check_password_hash, generate_password_hash
 from werkzeug.utils import secure_filename
 
+import firebase_store
 import procesar
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -50,26 +51,39 @@ app.config["MAX_CONTENT_LENGTH"] = 32 * 1024 * 1024
 
 
 def cargar_usuarios() -> dict:
+    if firebase_store.firebase_activo():
+        fb_users = firebase_store.cargar_usuarios_firebase()
+        if fb_users:
+            return fb_users
+
     if not USUARIOS_JSON.exists():
         USUARIOS_JSON.parent.mkdir(parents=True, exist_ok=True)
         seed_usuarios = BASE_DIR / "usuarios.json"
         if IS_VERCEL and seed_usuarios.exists():
-            USUARIOS_JSON.write_text(seed_usuarios.read_text(encoding="utf-8"), encoding="utf-8")
-            return json.loads(USUARIOS_JSON.read_text(encoding="utf-8"))
-        inicial = {
-            "admin": {
-                "nombre": "Administrador Guárico",
-                "rol": "admin",
-                "sector": "Todos",
-                "password_hash": generate_password_hash("guarico2026"),
+            inicial = json.loads(seed_usuarios.read_text(encoding="utf-8"))
+        else:
+            inicial = {
+                "admin": {
+                    "nombre": "Administrador Guárico",
+                    "rol": "admin",
+                    "sector": "Todos",
+                    "password_hash": generate_password_hash("guarico2026"),
+                }
             }
-        }
         USUARIOS_JSON.write_text(json.dumps(inicial, ensure_ascii=False, indent=2), encoding="utf-8")
+        if firebase_store.firebase_activo():
+            firebase_store.guardar_usuarios_firebase(inicial)
         return inicial
-    return json.loads(USUARIOS_JSON.read_text(encoding="utf-8"))
+
+    usuarios = json.loads(USUARIOS_JSON.read_text(encoding="utf-8"))
+    if firebase_store.firebase_activo():
+        firebase_store.guardar_usuarios_firebase(usuarios)
+    return usuarios
 
 
 def guardar_usuarios(usuarios: dict) -> None:
+    if firebase_store.firebase_activo():
+        firebase_store.guardar_usuarios_firebase(usuarios)
     USUARIOS_JSON.parent.mkdir(parents=True, exist_ok=True)
     USUARIOS_JSON.write_text(json.dumps(usuarios, ensure_ascii=False, indent=2), encoding="utf-8")
 
@@ -95,19 +109,31 @@ def requiere_admin(fn):
 
 
 def cargar_o_generar_datos() -> dict:
-    """Lee salidas/datos_guarico.json; si no existe aún, usa semilla o ejecuta procesar_todo()."""
+    """Lee desde Firebase si está activo; si no, desde salidas/datos_guarico.json."""
+    if firebase_store.firebase_activo():
+        fb_datos = firebase_store.cargar_datos_firebase()
+        if fb_datos is not None:
+            return fb_datos
+
+    datos = None
     if not DATOS_JSON.exists():
         seed_datos = BASE_DIR / "salidas" / "datos_guarico.json"
         if IS_VERCEL and seed_datos.exists():
             try:
-                return json.loads(seed_datos.read_text(encoding="utf-8"))
+                datos = json.loads(seed_datos.read_text(encoding="utf-8"))
             except Exception:
-                pass
-        return procesar.procesar_todo()
-    try:
-        return json.loads(DATOS_JSON.read_text(encoding="utf-8"))
-    except Exception:
-        return procesar.procesar_todo()
+                datos = None
+        if datos is None:
+            datos = procesar.procesar_todo()
+    else:
+        try:
+            datos = json.loads(DATOS_JSON.read_text(encoding="utf-8"))
+        except Exception:
+            datos = procesar.procesar_todo()
+
+    if firebase_store.firebase_activo() and datos is not None:
+        firebase_store.guardar_datos_firebase(datos)
+    return datos
 
 
 @app.route("/")
@@ -266,6 +292,8 @@ def api_subir():
         return jsonify({"ok": False, "error": "Solo se admiten archivos .xlsx."}), 400
 
     datos = procesar.procesar_todo()
+    if firebase_store.firebase_activo():
+        firebase_store.guardar_datos_firebase(datos)
     return jsonify({"ok": True, "guardados": guardados, "datos": datos})
 
 
@@ -274,6 +302,8 @@ def api_subir():
 def api_reprocesar():
     try:
         datos = procesar.procesar_todo()
+        if firebase_store.firebase_activo():
+            firebase_store.guardar_datos_firebase(datos)
         return jsonify({"ok": True, "datos": datos})
     except Exception as exc:
         return jsonify({"ok": False, "error": str(exc)}), 500
@@ -310,6 +340,8 @@ def api_guardar():
             archivos_kmz_salida=[ruta_kmz.name],
             destino=DATOS_JSON,
         )
+        if firebase_store.firebase_activo():
+            firebase_store.guardar_datos_firebase(datos_guardados)
         return jsonify({"ok": True, "datos": datos_guardados})
     except Exception as exc:
         return jsonify({"ok": False, "error": str(exc)}), 500
