@@ -1,0 +1,129 @@
+{
+  "generado_en": "2026-12-03T09:51:20",
+  "resumen": {
+    "total": 0,
+    "coinciden": 0,
+    "no_coinciden": 0,
+    "duplicados": 0,
+    "porcentaje_valido": 0.0
+  },
+  "sectores": [],
+  "estilos_sectores": {},
+  "municipios_con_datos": [],
+  "municipios_referencia": [
+    {
+      "nombre": "Roscio",
+      "capital": "San Juan de los Morros",
+      "lat": 9.9117,
+      "lon": -67.3536,
+      "radio_km": 38.0
+    },
+    {
+      "nombre": "Ortiz",
+      "capital": "Ortiz",
+      "lat": 9.6225,
+      "lon": -67.2875,
+      "radio_km": 50.0
+    },
+    {
+      "nombre": "Mellado",
+      "capital": "El Sombrero",
+      "lat": 9.3867,
+      "lon": -67.0583,
+      "radio_km": 45.0
+    },
+    {
+      "nombre": "Miranda",
+      "capital": "Calabozo",
+      "lat": 8.9242,
+      "lon": -67.4292,
+      "radio_km": 85.0
+    },
+    {
+      "nombre": "Camaguán",
+      "capital": "Camaguán",
+      "lat": 8.1094,
+      "lon": -67.6064,
+      "radio_km": 35.0
+    },
+    {
+      "nombre": "Guayabal",
+      "capital": "Guayabal",
+      "lat": 8.0011,
+      "lon": -67.4047,
+      "radio_km": 55.0
+    },
+    {
+      "nombre": "Monagas",
+      "capital": "Altagracia de Orituco",
+      "lat": 9.8603,
+      "lon": -66.3814,
+      "radio_km": 52.0
+    },
+    {
+      "nombre": "Guaribe",
+      "capital": "San José de Guaribe",
+      "lat": 9.8617,
+      "lon": -65.8125,
+      "radio_km": 32.0
+    },
+    {
+      "nombre": "Chaguaramas",
+      "capital": "Chaguaramas",
+      "lat": 9.3358,
+      "lon": -66.2561,
+      "radio_km": 38.0
+    },
+    {
+      "nombre": "Rondón",
+      "capital": "Las Mercedes del Llano",
+      "lat": 9.1108,
+      "lon": -66.3978,
+      "radio_km": 65.0
+    },
+    {
+      "nombre": "Infante",
+      "capital": "Valle de la Pascua",
+      "lat": 9.2153,
+      "lon": -66.0072,
+      "radio_km": 55.0
+    },
+    {
+      "nombre": "Ribas",
+      "capital": "Tucupido",
+      "lat": 9.2819,
+      "lon": -65.7717,
+      "radio_km": 42.0
+    },
+    {
+      "nombre": "El Socorro",
+      "capital": "El Socorro",
+      "lat": 8.9953,
+      "lon": -65.7419,
+      "radio_km": 42.0
+    },
+    {
+      "nombre": "Zaraza",
+      "capital": "Zaraza",
+      "lat": 9.3497,
+      "lon": -65.3247,
+      "radio_km": 42.0
+    },
+    {
+      "nombre": "Santa María de Ipire",
+      "capital": "Santa María de Ipire",
+      "lat": 8.8111,
+      "lon": -65.3239,
+      "radio_km": 55.0
+    }
+  ],
+  "archivos_salida": {
+    "xlsx": [
+      "guarico_consolidado_auditado.xlsx"
+    ],
+    "kmz": [
+      "guarico_verificado.kmz"
+    ]
+  },
+  "registros": []
+}

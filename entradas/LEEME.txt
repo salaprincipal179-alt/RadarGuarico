@@ -1,0 +1,3 @@
+Coloca aquí los archivos Excel (.xlsx) originales de cada sector (por ejemplo: Aguas.xlsx, Educacion.xlsx, Alimentacion.xlsx, Deportes.xlsx).
+Luego ejecuta: python procesar.py
+

@@ -1,0 +1,4433 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Radar Guárico — Sistema Satelital 3D y Auditoría Geoespacial</title>
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.1.0/dist/maplibre-gl.css" />
+  <style>
+    :root {
+      --bg-dark: #090d16;
+      --bg-panel: #0f172a;
+      --bg-card: #1e293b;
+      --bg-card-hover: #26354d;
+      --border: #334155;
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+      --accent: #38bdf8;
+      --green: #22c55e;
+      --green-bg: rgba(34, 197, 94, 0.14);
+      --red: #ef4444;
+      --red-bg: rgba(239, 68, 68, 0.14);
+      --amber: #f59e0b;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      height: 100%;
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      background: var(--bg-dark);
+      color: var(--text-main);
+      overflow: hidden;
+    }
+
+    .layout {
+      display: grid;
+      grid-template-columns: 365px 1fr;
+      height: 100vh;
+      width: 100vw;
+      transition: grid-template-columns 0.2s ease;
+    }
+
+    .layout.collapsed {
+      grid-template-columns: 0px 1fr;
+    }
+
+    .layout.collapsed .sidebar {
+      border-right: none;
+    }
+
+    /* PANEL LATERAL */
+    .sidebar {
+      background: var(--bg-panel);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      overflow: hidden;
+      z-index: 500;
+    }
+
+    .brand {
+      padding: 11px 14px 9px;
+      border-bottom: 1px solid var(--border);
+      background: linear-gradient(135deg, #0f172a 0%, #3b0a0a 100%);
+    }
+
+    .brand-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .brand-logo-wrap {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+    }
+
+    .brand-logo-img {
+      height: 38px;
+      width: auto;
+      background: #ffffff;
+      border-radius: 7px;
+      padding: 2px 5px;
+      object-fit: contain;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+    }
+
+    .brand h1 {
+      font-size: 16px;
+      font-weight: 800;
+      letter-spacing: 0.2px;
+      color: #ffffff;
+    }
+
+    /* PESTAÑAS DEL MENÚ LATERAL */
+    .sidebar-tabs {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      background: #0b1120;
+      border-bottom: 1px solid var(--border);
+      padding: 5px 8px;
+      gap: 5px;
+    }
+
+    .stab-btn {
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--text-muted);
+      border-radius: 7px;
+      padding: 7px 6px;
+      font-size: 11.5px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      position: relative;
+      transition: 0.15s ease;
+    }
+
+    .stab-btn:hover { color: var(--text-main); background: rgba(30, 41, 59, 0.6); }
+    .stab-btn.active {
+      background: var(--bg-card);
+      color: #ffffff;
+      border-color: rgba(239, 68, 68, 0.55);
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+    }
+
+    .tab-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #f59e0b;
+      display: none;
+    }
+    .tab-dot.visible { display: inline-block; }
+
+    .tab-pane {
+      display: none;
+      flex-direction: column;
+      flex: 1;
+      overflow: hidden;
+    }
+    .tab-pane.active { display: flex; }
+
+    .pane-scroll {
+      padding: 12px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .panel-section {
+      background: rgba(15, 23, 42, 0.7);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 11px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+
+    .section-title {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      color: var(--text-muted);
+    }
+
+    .summary-strip {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      padding: 7px 10px;
+      border-bottom: 1px solid var(--border);
+      background: #0b1120;
+    }
+
+    .s-pill {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 5px 6px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      font-size: 11.5px;
+    }
+
+    .s-pill.ok { border-color: rgba(34, 197, 94, 0.45); background: var(--green-bg); }
+    .s-pill.err { border-color: rgba(239, 68, 68, 0.45); background: var(--red-bg); }
+    .s-pill strong { font-size: 14px; font-weight: 800; }
+    .s-pill.ok strong { color: var(--green); }
+    .s-pill.err strong { color: var(--red); }
+    .s-pill span { font-size: 10px; color: var(--text-muted); text-transform: uppercase; }
+
+    .adv-toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11px;
+    }
+
+    .btn-link-subtle {
+      background: transparent;
+      border: none;
+      color: var(--accent);
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      padding: 2px 0;
+    }
+
+    .adv-filters {
+      display: none;
+      flex-direction: column;
+      gap: 7px;
+      padding-top: 4px;
+    }
+
+    .adv-filters.open { display: flex; }
+
+    .btn-toggle-sidebar {
+      position: absolute;
+      top: 14px;
+      left: 52px;
+      z-index: 460;
+      background: rgba(15, 23, 42, 0.92);
+      backdrop-filter: blur(8px);
+      color: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 11px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
+    }
+
+    .btn-toggle-sidebar:hover { border-color: var(--accent); color: var(--accent); }
+
+    .more-menu-wrap { position: relative; }
+
+    .more-dropdown {
+      position: absolute;
+      top: 38px;
+      right: 0;
+      background: rgba(15, 23, 42, 0.96);
+      backdrop-filter: blur(10px);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 6px;
+      display: none;
+      flex-direction: column;
+      gap: 4px;
+      min-width: 170px;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.6);
+      z-index: 500;
+    }
+
+    .more-dropdown.open { display: flex; }
+
+    .more-dropdown .map-pill {
+      width: 100%;
+      justify-content: flex-start;
+      box-shadow: none;
+      border-color: transparent;
+      background: transparent;
+    }
+
+    .more-dropdown .map-pill:hover { background: rgba(30, 41, 59, 0.8); }
+    .more-dropdown .map-pill.active { color: var(--accent); background: rgba(56, 189, 248, 0.12); }
+
+    .mode-pill {
+      font-size: 10px;
+      font-weight: 600;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.15);
+      color: var(--accent);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      white-space: nowrap;
+    }
+
+    .brand p {
+      font-size: 11.5px;
+      color: var(--text-muted);
+      margin-top: 4px;
+    }
+
+    .user-session-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      margin-top: 8px;
+      padding-top: 7px;
+      border-top: 1px solid rgba(148, 163, 184, 0.18);
+      font-size: 11px;
+      color: #cbd5e1;
+    }
+
+    .user-session-actions {
+      display: flex;
+      gap: 5px;
+    }
+
+    .btn-xs {
+      background: rgba(15, 23, 42, 0.7);
+      color: #cbd5e1;
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      padding: 3px 7px;
+      font-size: 10.5px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .btn-xs:hover { border-color: var(--accent); color: #fff; }
+    .btn-xs.logout:hover { border-color: var(--red); color: #fca5a5; }
+
+    /* PANTALLA DE INICIO DE SESIÓN */
+    .login-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 2500;
+      background: radial-gradient(circle at 25% 20%, rgba(30, 58, 138, 0.45), transparent 55%),
+                  radial-gradient(circle at 80% 80%, rgba(14, 165, 233, 0.25), transparent 50%),
+                  #050912;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+
+    .login-overlay.hidden { display: none; }
+
+    .login-card {
+      width: 100%;
+      max-width: 390px;
+      background: rgba(15, 23, 42, 0.96);
+      border: 1px solid #334155;
+      border-radius: 14px;
+      padding: 28px 26px 24px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.75);
+    }
+
+    .login-header {
+      text-align: center;
+      margin-bottom: 20px;
+    }
+
+    .login-logo {
+      width: 54px;
+      height: 54px;
+      margin: 0 auto 10px;
+      border-radius: 14px;
+      background: linear-gradient(135deg, #0284c7, #1d4ed8);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 26px;
+      box-shadow: 0 8px 22px rgba(37, 99, 235, 0.4);
+    }
+
+    .login-header h2 {
+      font-size: 19px;
+      font-weight: 800;
+      color: var(--text-main);
+    }
+
+    .login-header p {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-top: 4px;
+    }
+
+    .login-field {
+      margin-bottom: 13px;
+    }
+
+    .login-field label {
+      display: block;
+      font-size: 11.5px;
+      font-weight: 600;
+      color: #cbd5e1;
+      margin-bottom: 5px;
+    }
+
+    .pass-wrap {
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+
+    .login-input {
+      width: 100%;
+      background: #1e293b;
+      color: var(--text-main);
+      border: 1px solid #334155;
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 13.5px;
+      outline: none;
+    }
+
+    .login-input:focus { border-color: var(--accent); }
+
+    .btn-eye {
+      position: absolute;
+      right: 8px;
+      background: transparent;
+      border: none;
+      color: var(--text-muted);
+      cursor: pointer;
+      font-size: 14px;
+      padding: 4px;
+    }
+
+    .login-error {
+      background: var(--red-bg);
+      border: 1px solid rgba(239, 68, 68, 0.45);
+      color: #fca5a5;
+      font-size: 12px;
+      padding: 8px 10px;
+      border-radius: 7px;
+      margin-bottom: 12px;
+      display: none;
+    }
+
+    .login-error.visible { display: block; }
+
+    .btn-login {
+      width: 100%;
+      background: linear-gradient(135deg, #0ea5e9, #2563eb);
+      color: #ffffff;
+      border: none;
+      border-radius: 8px;
+      padding: 11px 14px;
+      font-size: 13.5px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: filter 0.15s ease;
+    }
+
+    .btn-login:hover { filter: brightness(1.1); }
+
+    .login-hint {
+      margin-top: 14px;
+      padding-top: 12px;
+      border-top: 1px solid #1e293b;
+      font-size: 11px;
+      color: var(--text-muted);
+      text-align: center;
+      line-height: 1.5;
+    }
+
+    /* MODAL CAMBIO DE CLAVE */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 2600;
+      background: rgba(2, 6, 23, 0.75);
+      backdrop-filter: blur(4px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+
+    .modal-backdrop.open { display: flex; }
+
+    .modal-card {
+      width: 100%;
+      max-width: 350px;
+      background: #0f172a;
+      border: 1px solid #334155;
+      border-radius: 12px;
+      padding: 20px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.7);
+      max-height: 90vh;
+      overflow-y: auto;
+    }
+
+    .modal-card.modal-wide { max-width: 720px; }
+    .modal-card.modal-med { max-width: 480px; }
+
+    .modal-card h3 { font-size: 15px; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; }
+    .modal-actions { display: flex; gap: 8px; margin-top: 14px; }
+
+    .form-grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .badge-dup {
+      background: rgba(245, 158, 11, 0.16);
+      color: #fbbf24;
+      border: 1px solid rgba(245, 158, 11, 0.45);
+      font-size: 9.5px;
+      font-weight: 700;
+      padding: 1px 6px;
+      border-radius: 999px;
+      margin-left: 4px;
+    }
+
+    .export-scope-row {
+      padding: 5px 12px 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .export-scope-row label {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+    }
+
+    .popup-actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      margin-top: 7px;
+    }
+
+    .rec-actions {
+      display: flex;
+      gap: 6px;
+      margin-top: 6px;
+    }
+
+    .btn-fix-coord {
+      margin-top: 0;
+      flex: 1;
+      background: rgba(56, 189, 248, 0.14);
+      color: #7dd3fc;
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      border-radius: 5px;
+      padding: 5px 7px;
+      font-size: 10.5px;
+      font-weight: 600;
+      cursor: pointer;
+      text-align: center;
+    }
+
+    .btn-fix-coord:hover { background: rgba(56, 189, 248, 0.25); }
+    .btn-fix-coord.pick { background: rgba(245, 158, 11, 0.16); color: #fcd34d; border-color: rgba(245, 158, 11, 0.4); }
+    .btn-fix-coord.pick:hover { background: rgba(245, 158, 11, 0.28); }
+
+    #map.pick-mode, #map.pick-mode .maplibregl-canvas { cursor: crosshair !important; }
+
+    .earth-hud {
+      position: absolute;
+      bottom: 14px;
+      left: 14px;
+      z-index: 450;
+      background: rgba(9, 13, 22, 0.88);
+      backdrop-filter: blur(8px);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 12px;
+      font-size: 11px;
+      color: #cbd5e1;
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+      font-variant-numeric: tabular-nums;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
+      pointer-events: none;
+    }
+
+    .earth-hud strong { color: var(--accent); }
+
+    .pick-banner {
+      position: absolute;
+      top: 60px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 480;
+      background: rgba(245, 158, 11, 0.96);
+      color: #0f172a;
+      padding: 9px 14px;
+      border-radius: 9px;
+      font-size: 12.5px;
+      font-weight: 700;
+      display: none;
+      align-items: center;
+      gap: 10px;
+      box-shadow: 0 8px 25px rgba(0, 0, 0, 0.55);
+    }
+
+    .pick-banner.visible { display: flex; }
+
+    .pick-cancel {
+      background: #0f172a;
+      color: #f8fafc;
+      border: none;
+      border-radius: 6px;
+      padding: 4px 9px;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    /* TABLA ESTADÍSTICAS Y USUARIOS */
+    .stats-kpis {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+
+    .stats-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+      margin-bottom: 14px;
+    }
+
+    .stats-table th, .stats-table td {
+      padding: 7px 8px;
+      border-bottom: 1px solid #1e293b;
+      text-align: left;
+    }
+
+    .stats-table th {
+      color: var(--text-muted);
+      font-size: 10.5px;
+      text-transform: uppercase;
+      background: #0b1120;
+    }
+
+    .stats-table tr.clickable:hover { background: #1e293b; cursor: pointer; }
+
+    .pbar-wrap {
+      width: 90px;
+      height: 7px;
+      background: #1e293b;
+      border-radius: 999px;
+      overflow: hidden;
+      display: inline-block;
+      vertical-align: middle;
+      margin-right: 6px;
+    }
+
+    .pbar-fill { height: 100%; background: var(--green); }
+
+    .users-list {
+      margin-top: 10px;
+      border-top: 1px solid #1e293b;
+      padding-top: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .user-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: #1e293b;
+      padding: 8px 10px;
+      border-radius: 7px;
+      font-size: 12px;
+    }
+
+    /* ZONA DE CARGA DRAG & DROP */
+    .upload-zone {
+      margin: 10px 12px 6px;
+      border: 1.5px dashed rgba(56, 189, 248, 0.55);
+      background: rgba(56, 189, 248, 0.06);
+      border-radius: 9px;
+      padding: 11px 12px;
+      text-align: center;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .upload-zone:hover, .upload-zone.dragover {
+      background: rgba(56, 189, 248, 0.16);
+      border-color: var(--accent);
+    }
+
+    .upload-title {
+      font-size: 12.5px;
+      font-weight: 700;
+      color: #e0f2fe;
+    }
+
+    .upload-sub {
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-top: 3px;
+    }
+
+    .upload-actions {
+      display: flex;
+      gap: 6px;
+      padding: 0 12px 8px;
+    }
+
+    .save-bar {
+      padding: 0 12px 10px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .save-row {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 6px;
+    }
+
+    .btn-save {
+      background: linear-gradient(135deg, #f59e0b, #d97706);
+      color: #0f172a;
+      border: none;
+      border-radius: 7px;
+      padding: 8px 11px;
+      font-size: 12px;
+      font-weight: 800;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: transform 0.1s ease, filter 0.15s ease;
+    }
+
+    .btn-save:hover { filter: brightness(1.08); transform: translateY(-1px); }
+    .btn-save:disabled { opacity: 0.45; cursor: not-allowed; transform: none; }
+
+    .btn-save-file {
+      background: var(--bg-card);
+      color: var(--text-main);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 8px 10px;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .btn-save-file:hover { border-color: var(--accent); background: var(--bg-card-hover); }
+    .btn-save-file:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    .save-status {
+      font-size: 11px;
+      color: var(--text-muted);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 2px 2px 0;
+    }
+
+    .save-status.saved { color: #86efac; }
+    .save-status.dirty { color: #fcd34d; }
+
+    .btn-mini {
+      flex: 1;
+      background: var(--bg-card);
+      color: var(--text-main);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 6px 8px;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: 0.15s;
+    }
+
+    .btn-mini:hover { background: var(--bg-card-hover); border-color: var(--accent); }
+    .btn-mini.danger:hover { border-color: var(--red); color: #fca5a5; }
+
+    /* TARJETAS DE RESUMEN */
+    .summary-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+      background: #0b1120;
+    }
+
+    .summary-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 6px;
+      text-align: center;
+    }
+
+    .summary-card.ok { border-color: rgba(34, 197, 94, 0.45); background: var(--green-bg); }
+    .summary-card.err { border-color: rgba(239, 68, 68, 0.45); background: var(--red-bg); }
+
+    .summary-val { font-size: 19px; font-weight: 800; line-height: 1.1; }
+    .summary-card.ok .summary-val { color: var(--green); }
+    .summary-card.err .summary-val { color: var(--red); }
+
+    .summary-lbl {
+      font-size: 9.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      color: var(--text-muted);
+      margin-top: 3px;
+    }
+
+    /* DESCARGAS DIRECTAS */
+    .downloads-bar {
+      padding: 9px 12px;
+      border-bottom: 1px solid var(--border);
+      display: grid;
+      grid-template-columns: 1fr 1fr auto;
+      gap: 7px;
+    }
+
+    .btn-dl {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      padding: 8px 10px;
+      border-radius: 7px;
+      font-size: 11.5px;
+      font-weight: 700;
+      transition: transform 0.1s ease, filter 0.15s ease;
+      cursor: pointer;
+      border: none;
+      color: #fff;
+    }
+
+    .btn-dl:hover { filter: brightness(1.1); transform: translateY(-1px); }
+    .btn-dl:disabled { opacity: 0.45; cursor: not-allowed; transform: none; }
+
+    .btn-kmz { background: linear-gradient(135deg, #0284c7, #2563eb); }
+    .btn-xlsx { background: linear-gradient(135deg, #16a34a, #15803d); }
+    .btn-json { background: var(--bg-card); border: 1px solid var(--border); color: var(--text-muted); padding: 8px 9px; }
+    .btn-json:hover { color: var(--text-main); border-color: var(--accent); }
+
+    /* FILTROS */
+    .filters-box {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .search-input, .filter-select {
+      width: 100%;
+      background: var(--bg-card);
+      color: var(--text-main);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 7px 9px;
+      font-size: 12px;
+      outline: none;
+    }
+
+    .search-input:focus, .filter-select:focus { border-color: var(--accent); }
+
+    .filters-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 7px;
+    }
+
+    .mode-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 7px;
+    }
+
+    .segmented {
+      display: inline-flex;
+      background: var(--bg-dark);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 2px;
+      flex: 1;
+    }
+
+    .segmented button {
+      flex: 1;
+      background: transparent;
+      border: none;
+      color: var(--text-muted);
+      font-size: 11px;
+      font-weight: 600;
+      padding: 5px 6px;
+      border-radius: 4px;
+      cursor: pointer;
+    }
+
+    .segmented button.active {
+      background: var(--bg-card);
+      color: var(--accent);
+    }
+
+    .btn-clear {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      border-radius: 6px;
+      padding: 5px 9px;
+      font-size: 11px;
+      cursor: pointer;
+    }
+
+    .btn-clear:hover { color: var(--text-main); border-color: var(--text-muted); }
+
+    /* LISTA DE REGISTROS */
+    .results-header {
+      padding: 7px 12px;
+      font-size: 11px;
+      color: var(--text-muted);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: #0b1120;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .records-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 8px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .record-item {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--green);
+      border-radius: 7px;
+      padding: 8px 10px;
+      cursor: pointer;
+      transition: background 0.12s ease;
+    }
+
+    .record-item.no { border-left-color: var(--red); }
+    .record-item:hover { background: var(--bg-card-hover); }
+
+    .rec-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 8px;
+    }
+
+    .rec-name {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--text-main);
+      line-height: 1.3;
+    }
+
+    .badge {
+      font-size: 10px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+
+    .badge-si { background: var(--green-bg); color: var(--green); border: 1px solid rgba(34, 197, 94, 0.4); }
+    .badge-no { background: var(--red-bg); color: var(--red); border: 1px solid rgba(239, 68, 68, 0.4); }
+
+    .rec-meta {
+      font-size: 10.5px;
+      color: var(--text-muted);
+      margin-top: 3px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+    }
+
+    .rec-diag {
+      font-size: 10.5px;
+      margin-top: 4px;
+      color: #cbd5e1;
+      line-height: 1.35;
+    }
+
+    /* MAPA */
+    .map-wrap {
+      position: relative;
+      height: 100vh;
+      width: 100%;
+    }
+
+    #map {
+      height: 100%;
+      width: 100%;
+      background: #060a12;
+    }
+
+    .map-toolbar {
+      position: absolute;
+      top: 14px;
+      right: 14px;
+      z-index: 450;
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .map-pill {
+      background: rgba(15, 23, 42, 0.9);
+      backdrop-filter: blur(8px);
+      color: var(--text-main);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 11px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
+    }
+
+    .map-pill.active { border-color: var(--accent); color: var(--accent); }
+
+    .legend-box {
+      position: absolute;
+      bottom: 22px;
+      right: 14px;
+      z-index: 450;
+      background: rgba(15, 23, 42, 0.92);
+      backdrop-filter: blur(8px);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 11.5px;
+      min-width: 175px;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
+    }
+
+    .legend-title {
+      font-weight: 700;
+      font-size: 10.5px;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+      letter-spacing: 0.4px;
+    }
+
+    .legend-row { display: flex; align-items: center; gap: 8px; margin: 4px 0; }
+    .legend-dot { width: 11px; height: 11px; border-radius: 50%; flex-shrink: 0; border: 1.5px solid #fff; }
+
+    /* MAPLIBRE POPUP PERSONALIZADO */
+    .maplibregl-popup-content {
+      background: #0f172a;
+      color: #f8fafc;
+      border: 1px solid #334155;
+      border-radius: 10px;
+      padding: 12px 13px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.65);
+    }
+    .maplibregl-popup-anchor-bottom .maplibregl-popup-tip { border-top-color: #0f172a; }
+    .maplibregl-popup-anchor-top .maplibregl-popup-tip { border-bottom-color: #0f172a; }
+    .maplibregl-popup-anchor-left .maplibregl-popup-tip { border-right-color: #0f172a; }
+    .maplibregl-popup-anchor-right .maplibregl-popup-tip { border-left-color: #0f172a; }
+    .maplibregl-popup-close-button { color: #94a3b8; font-size: 16px; padding: 4px 7px; }
+    .maplibregl-popup-close-button:hover { color: #ffffff; background: transparent; }
+
+    .popup-card { width: 280px; font-size: 12px; line-height: 1.45; }
+    .popup-title { font-size: 13.5px; font-weight: 700; margin-bottom: 6px; padding-bottom: 6px; border-bottom: 1px solid #334155; }
+    .popup-grid { display: grid; grid-template-columns: 92px 1fr; gap: 4px 8px; }
+    .popup-k { color: #94a3b8; font-weight: 600; }
+    .popup-v { color: #f8fafc; word-break: break-word; }
+    .popup-diag { margin-top: 8px; padding: 6px 8px; border-radius: 6px; font-size: 11px; }
+    .popup-diag.si { background: var(--green-bg); color: #86efac; border: 1px solid rgba(34, 197, 94, 0.35); }
+    .popup-diag.no { background: var(--red-bg); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.35); }
+
+    .empty-state {
+      text-align: center;
+      color: var(--text-muted);
+      padding: 24px 14px;
+      font-size: 12px;
+      line-height: 1.55;
+    }
+
+    @media (max-width: 900px) {
+      .layout { grid-template-columns: 1fr; grid-template-rows: 52vh 48vh; }
+      .sidebar { height: 52vh; }
+      .map-wrap { height: 48vh; }
+    }
+  </style>
+</head>
+<body>
+  <!-- PANTALLA DE INICIO DE SESIÓN -->
+  <div id="loginOverlay" class="login-overlay">
+    <form id="loginForm" class="login-card" autocomplete="on">
+      <div class="login-header">
+        <div style="background:#ffffff;border-radius:12px;padding:10px 14px;display:inline-block;margin-bottom:12px;box-shadow:0 8px 24px rgba(0,0,0,0.45);">
+          <img src="logo_radar_guarico.jpg" alt="Radar Guárico" style="height:72px;width:auto;display:block;" />
+        </div>
+        <h2>Radar Guárico</h2>
+        <p>Inicia sesión para acceder al sistema satelital 3D</p>
+      </div>
+
+      <div id="loginError" class="login-error"></div>
+
+      <div class="login-field">
+        <label for="loginUsuario">Usuario</label>
+        <input id="loginUsuario" class="login-input" type="text" placeholder="Ej. admin" required autocomplete="username" />
+      </div>
+
+      <div class="login-field">
+        <label for="loginClave">Clave</label>
+        <div class="pass-wrap">
+          <input id="loginClave" class="login-input" type="password" placeholder="Ingresa tu clave" required autocomplete="current-password" style="padding-right:36px;" />
+          <button id="btnToggleEye" class="btn-eye" type="button" title="Mostrar u ocultar clave">👁️</button>
+        </div>
+      </div>
+
+      <button id="btnLoginSubmit" class="btn-login" type="submit">🔐 Entrar al sistema</button>
+
+      <div class="login-hint">
+        Acceso inicial predeterminado:<br>
+        Usuario: <strong>admin</strong> &nbsp;|&nbsp; Clave: <strong>guarico2026</strong><br>
+        <span style="font-size:10.5px;">(Puedes cambiar tu clave al ingresar)</span>
+      </div>
+    </form>
+  </div>
+
+  <!-- MODAL CAMBIAR CLAVE -->
+  <div id="modalClave" class="modal-backdrop">
+    <form id="formCambiarClave" class="modal-card">
+      <h3>🔑 Cambiar clave de acceso</h3>
+      <div id="claveError" class="login-error"></div>
+      <div class="login-field">
+        <label for="claveActual">Clave actual</label>
+        <input id="claveActual" class="login-input" type="password" required />
+      </div>
+      <div class="login-field">
+        <label for="claveNueva">Clave nueva (mín. 4 caracteres)</label>
+        <input id="claveNueva" class="login-input" type="password" minlength="4" required />
+      </div>
+      <div class="login-field">
+        <label for="claveConfirmar">Confirmar clave nueva</label>
+        <input id="claveConfirmar" class="login-input" type="password" minlength="4" required />
+      </div>
+      <div class="modal-actions">
+        <button id="btnCancelarClave" type="button" class="btn-mini">Cancelar</button>
+        <button type="submit" class="btn-login" style="padding:8px 12px;font-size:12px;">Guardar clave</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- MODAL EDITAR REGISTRO -->
+  <div id="modalEditar" class="modal-backdrop">
+    <form id="formEditarRegistro" class="modal-card modal-med">
+      <h3>✏️ Editar registro <button id="btnCerrarModalEditar" type="button" class="btn-xs">✕</button></h3>
+      <input type="hidden" id="editId" />
+      <div class="login-field">
+        <label for="editNombre">Nombre de institución / obra</label>
+        <input id="editNombre" class="login-input" type="text" required />
+      </div>
+      <div class="form-grid-2">
+        <div class="login-field">
+          <label for="editSector">Sector</label>
+          <input id="editSector" class="login-input" type="text" list="listaSectoresDL" required />
+          <datalist id="listaSectoresDL">
+            <option value="Agua"></option>
+            <option value="Alimentación"></option>
+            <option value="Educación"></option>
+            <option value="Comunicación"></option>
+            <option value="Estaciones de Gasolina"></option>
+            <option value="Transporte"></option>
+            <option value="Deportes"></option>
+            <option value="Salud"></option>
+            <option value="Energía"></option>
+            <option value="Seguridad"></option>
+            <option value="Vivienda"></option>
+            <option value="Cultura"></option>
+            <option value="Instituciones"></option>
+          </datalist>
+        </div>
+        <div class="login-field">
+          <label for="editMunicipio">Municipio (15 de Guárico)</label>
+          <select id="editMunicipio" class="login-input"></select>
+        </div>
+      </div>
+      <div class="form-grid-2">
+        <div class="login-field">
+          <label for="editParroquia">Parroquia</label>
+          <input id="editParroquia" class="login-input" type="text" />
+        </div>
+        <div class="login-field">
+          <label for="editComunidad">Comunidad / Dirección</label>
+          <input id="editComunidad" class="login-input" type="text" />
+        </div>
+      </div>
+      <div class="form-grid-2">
+        <div class="login-field">
+          <label for="editResponsable">Responsable</label>
+          <input id="editResponsable" class="login-input" type="text" />
+        </div>
+        <div class="login-field">
+          <label for="editTelefono">Teléfono</label>
+          <input id="editTelefono" class="login-input" type="text" />
+        </div>
+      </div>
+      <div class="login-field">
+        <label for="editCoordenada">Coordenadas (decimal, DMS, UTM 19N/20N o enlace Google Maps)</label>
+        <div style="display:flex;gap:6px;">
+          <input id="editCoordenada" class="login-input" type="text" placeholder="Ej. 9.9117, -67.3536" />
+          <button id="btnElegirEnMapaDesdeModal" type="button" class="btn-mini" style="flex:0 0 auto;white-space:nowrap;">📍 En mapa</button>
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button id="btnCancelarEditar" type="button" class="btn-mini">Cancelar</button>
+        <button type="submit" class="btn-login" style="padding:8px 12px;font-size:12px;">Guardar cambios</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- MODAL ESTADÍSTICAS EJECUTIVAS -->
+  <div id="modalStats" class="modal-backdrop">
+    <div class="modal-card modal-wide">
+      <h3>📊 Tablero Estadístico — Estado Guárico <button id="btnCerrarStats" type="button" class="btn-xs">✕</button></h3>
+      <div id="statsContenido"></div>
+    </div>
+  </div>
+
+  <!-- MODAL GESTIÓN DE USUARIOS -->
+  <div id="modalUsuarios" class="modal-backdrop">
+    <div class="modal-card modal-med">
+      <h3>👥 Gestión de Usuarios <button id="btnCerrarUsuarios" type="button" class="btn-xs">✕</button></h3>
+      <form id="formNuevoUsuario">
+        <div id="userError" class="login-error"></div>
+        <div class="form-grid-2">
+          <div class="login-field">
+            <label for="newUsername">Usuario (sin espacios)</label>
+            <input id="newUsername" class="login-input" type="text" placeholder="ej. aguas1" required />
+          </div>
+          <div class="login-field">
+            <label for="newUserFullname">Nombre completo</label>
+            <input id="newUserFullname" class="login-input" type="text" placeholder="ej. Coord. Aguas" required />
+          </div>
+        </div>
+        <div class="form-grid-2">
+          <div class="login-field">
+            <label for="newUserPass">Clave (mín. 4)</label>
+            <input id="newUserPass" class="login-input" type="password" minlength="4" required />
+          </div>
+          <div class="login-field">
+            <label for="newUserRole">Rol / Sector</label>
+            <select id="newUserRole" class="login-input">
+              <option value="operador">Operador</option>
+              <option value="admin">Administrador</option>
+            </select>
+          </div>
+        </div>
+        <div class="login-field">
+          <label for="newUserSector">Sector asignado</label>
+          <input id="newUserSector" class="login-input" type="text" value="Todos" list="listaSectoresDL" />
+        </div>
+        <button type="submit" class="btn-login" style="padding:8px 12px;font-size:12px;">➕ Crear / Actualizar Usuario</button>
+      </form>
+      <div id="listaUsuarios" class="users-list"></div>
+    </div>
+  </div>
+
+  <div id="appLayout" class="layout" style="visibility:hidden;">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-top">
+          <div class="brand-logo-wrap">
+            <img src="logo_radar_guarico.jpg" alt="Radar Guárico" class="brand-logo-img" />
+            <div>
+              <h1>Radar Guárico</h1>
+              <p id="subtituloEstado" style="margin-top:1px;">Centro de Control Satelital 3D</p>
+            </div>
+          </div>
+          <span id="badgeModo" class="mode-pill" style="display:none;">Sistema Web</span>
+        </div>
+      </div>
+
+      <!-- RESUMEN EJECUTIVO -->
+      <div class="summary-strip">
+        <div class="s-pill"><span>Total</span><strong id="cardTotal">0</strong></div>
+        <div class="s-pill ok"><span>Verificados</span><strong id="cardSi">0</strong></div>
+        <div class="s-pill err"><span>Pendientes</span><strong id="cardNo">0</strong></div>
+      </div>
+
+      <!-- NAVEGACIÓN EN 3 PESTAÑAS LIMPIAS -->
+      <nav class="sidebar-tabs">
+        <button id="tabBtnExplorar" class="stab-btn active" type="button" data-tab="paneExplorar">🗺️ Mapa</button>
+        <button id="tabBtnExportar" class="stab-btn" type="button" data-tab="paneExportar">📊 Resumen</button>
+        <button id="tabBtnDatos" class="stab-btn" type="button" data-tab="paneDatos">⚙️ Gestión <span id="tabDotDirty" class="tab-dot"></span></button>
+      </nav>
+
+      <!-- PESTAÑA 1: MAPA Y FILTROS ESENCIALES -->
+      <div id="paneExplorar" class="tab-pane active">
+        <div class="filters-box">
+          <input
+            type="text"
+            id="filtroBuscar"
+            class="search-input"
+            placeholder="🔍 Buscar institución, comunidad o responsable..."
+          />
+          <div class="filters-row">
+            <select id="filtroSector" class="filter-select" title="Filtrar para ver solo un sector">
+              <option value="">🌐 Todos los sectores</option>
+            </select>
+            <select id="filtroMunicipio" class="filter-select" title="Filtrar por municipio">
+              <option value="">🏛️ Todos los municipios</option>
+            </select>
+          </div>
+          <div class="adv-toggle-row">
+            <button id="btnToggleAdv" class="btn-link-subtle" type="button">Filtros avanzados ▾</button>
+            <button id="btnLimpiarFiltros" class="btn-link-subtle" style="color:#94a3b8;" type="button">Limpiar</button>
+          </div>
+          <div id="advFilters" class="adv-filters">
+            <div class="filters-row">
+              <select id="filtroParroquia" class="filter-select">
+                <option value="">Todas las parroquias</option>
+              </select>
+              <select id="filtroEstado" class="filter-select">
+                <option value="">Estado: Todos (SÍ/NO)</option>
+                <option value="SÍ">Solo Verificados (SÍ)</option>
+                <option value="NO">Solo Pendientes (NO)</option>
+                <option value="DUP">Solo Duplicados (DUP)</option>
+              </select>
+            </div>
+            <div class="segmented" title="Elegir criterio de color en el mapa">
+              <button id="modeEstado" class="active" type="button">Color: SÍ / NO</button>
+              <button id="modeSector" type="button">Color: Sector</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="results-header">
+          <span id="contadorLista">0 registros</span>
+          <span id="contadorMapa">0 en mapa</span>
+        </div>
+
+        <div id="listaRegistros" class="records-list">
+          <div class="empty-state">
+            Aún no has cargado archivos.<br><br>
+            Ve a <strong>⚙️ Gestión</strong> para subir tus Excel (<code>.xlsx</code>) o cargar un ejemplo.
+          </div>
+        </div>
+      </div>
+
+      <!-- PESTAÑA 2: RESUMEN Y EXPORTACIÓN -->
+      <div id="paneExportar" class="tab-pane">
+        <div class="pane-scroll">
+          <div class="panel-section">
+            <div class="section-title">Tablero Ejecutivo</div>
+            <button id="btnAbrirStats" class="btn-dl" style="background:linear-gradient(135deg,#334155,#1e293b);border:1px solid #475569;" type="button">
+              📊 Ver Avance por los 15 Municipios
+            </button>
+          </div>
+
+          <div class="panel-section">
+            <div class="section-title">Descargar Reportes</div>
+            <label style="display:flex;align-items:center;gap:8px;font-size:12px;color:#cbd5e1;cursor:pointer;">
+              <input type="checkbox" id="chkExportarFiltrado" />
+              Exportar solo filtros actuales
+            </label>
+            <button id="btnDescargarKmz" class="btn-dl btn-kmz" type="button" disabled>
+              🌍 Descargar .KMZ (Google Earth)
+            </button>
+            <button id="btnDescargarXlsx" class="btn-dl btn-xlsx" type="button" disabled>
+              📊 Descargar Excel Auditado (.XLSX)
+            </button>
+            <button id="btnDescargarJson" class="btn-dl btn-json" type="button" disabled>
+              📄 Descargar Consolidado (.JSON)
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- PESTAÑA 3: GESTIÓN DE DATOS Y CUENTA -->
+      <div id="paneDatos" class="tab-pane">
+        <div class="pane-scroll">
+          <div class="panel-section">
+            <div class="section-title">Cargar Excel o Respaldo</div>
+            <div id="uploadZone" class="upload-zone" style="margin:0;" title="Haz clic o arrastra archivos .xlsx o respaldos .json">
+              <div class="upload-title">📂 Arrastra tus Excel (.xlsx) o respaldo</div>
+              <div class="upload-sub">Soporta múltiples hojas, DMS, UTM y Google Maps</div>
+              <input type="file" id="fileInput" accept=".xlsx,.xls,.json" multiple style="display:none;" />
+            </div>
+            <div class="upload-actions" style="padding:0;">
+              <button id="btnReprocesar" class="btn-mini" type="button" style="display:none;" title="Volver a leer todos los Excel de entradas/">↻ Reprocesar</button>
+              <button id="btnEjemplo" class="btn-mini" type="button">✨ Ejemplo</button>
+              <button id="btnLimpiarTodo" class="btn-mini danger" type="button">🗑️ Limpiar</button>
+            </div>
+          </div>
+
+          <div class="panel-section">
+            <div class="section-title">Guardar Avance</div>
+            <div class="save-row">
+              <button id="btnGuardarProgreso" class="btn-save" type="button" disabled>
+                💾 Guardar lo que llevo
+              </button>
+              <button id="btnGuardarArchivo" class="btn-save-file" type="button" title="Descargar copia de respaldo (.json)" disabled>
+                📁 Copia
+              </button>
+            </div>
+            <div id="estadoGuardado" class="save-status">Sin datos cargados todavía</div>
+          </div>
+
+          <div class="panel-section">
+            <div class="section-title">Sesión y Usuarios</div>
+            <div style="font-size:12px;color:#cbd5e1;" id="labelUsuarioActivo">👤 —</div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button id="btnAbrirUsuarios" class="btn-mini" type="button" style="display:none;">👥 Usuarios</button>
+              <button id="btnAbrirCambiarClave" class="btn-mini" type="button">🔑 Clave</button>
+              <button id="btnCerrarSesion" class="btn-mini danger" type="button">🚪 Salir</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- MAPA SATELITAL 3D -->
+    <main class="map-wrap">
+      <button id="btnToggleSidebar" class="btn-toggle-sidebar" type="button" title="Ocultar o mostrar panel lateral">◀ Ocultar panel</button>
+
+      <div class="map-toolbar">
+        <select id="selectCapaMapa" class="map-pill" title="Cambiar tipo de mapa">
+          <option value="hibrido">🛰️ Satélite Híbrido</option>
+          <option value="satelite">🌎 Satélite Puro</option>
+          <option value="esri">🗺️ Esri Satélite</option>
+          <option value="calles">🛣️ Mapa Vial</option>
+        </select>
+        <button id="btn3D" class="map-pill active" type="button" title="Alternar inclinación y relieve 3D">🏔️ 3D</button>
+        <button id="btnZonas" class="map-pill" type="button" title="Mostrar límites aproximados de los 15 municipios">🗺️ Límites</button>
+        <button id="btnCentrar" class="map-pill" type="button" title="Centrar en el Estado Guárico">🎯 Guárico</button>
+        <div class="more-menu-wrap">
+          <button id="btnMasMapa" class="map-pill" type="button">⋯ Más</button>
+          <div id="moreDropdown" class="more-dropdown">
+            <button id="btnCluster" class="map-pill active" type="button">🫧 Agrupar puntos</button>
+            <button id="btnRadios" class="map-pill" type="button">⭕ Radios centros</button>
+            <button id="btnGlobo" class="map-pill" type="button">🌍 Vista Globo</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="pickBanner" class="pick-banner">
+        <span id="pickTexto">🎯 Haz clic en el punto exacto del mapa...</span>
+        <button id="btnCancelarPick" class="pick-cancel" type="button">Cancelar</button>
+      </div>
+
+      <div id="map"></div>
+      <div id="earthHud" class="earth-hud">
+        <span>Lat: <strong id="hudLat">—</strong></span>
+        <span>Lon: <strong id="hudLon">—</strong></span>
+        <span>Alt. cámara: <strong id="hudAlt">—</strong></span>
+        <span>Inclinación: <strong id="hudPitch">28°</strong></span>
+      </div>
+      <div id="leyendaMapa" class="legend-box"></div>
+    </main>
+  </div>
+
+  <!-- LIBRERÍAS WEB (MapLibre GL 3D + SheetJS + ExcelJS + JSZip) -->
+  <script src="https://unpkg.com/maplibre-gl@5.1.0/dist/maplibre-gl.js"></script>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+
+  <script>
+    // =========================================================================
+    // 1. DATOS DE REFERENCIA: 15 MUNICIPIOS DEL ESTADO GUÁRICO
+    // =========================================================================
+    const GUARICO_LAT_MIN = 7.3;
+    const GUARICO_LAT_MAX = 10.7;
+    const GUARICO_LON_MIN = -68.3;
+    const GUARICO_LON_MAX = -64.9;
+
+    const MUNICIPIOS_GUARICO = [
+      {
+        nombre: "Roscio", capital: "San Juan de los Morros", lat: 9.9117, lon: -67.3536, radio_km: 38,
+        anclas: [
+          { nombre: "San Juan de los Morros", lat: 9.9117, lon: -67.3536, radio_km: 22 },
+          { nombre: "Parapara", lat: 9.7267, lon: -67.2914, radio_km: 18 },
+          { nombre: "Cantagallo", lat: 9.8550, lon: -67.4850, radio_km: 18 },
+        ],
+        aliases: ["roscio", "juan german roscio", "juan german roscio nieves", "j g roscio", "jg roscio", "roscio nieves", "san juan de los morros", "san juan", "sjlm"],
+      },
+      {
+        nombre: "Ortiz", capital: "Ortiz", lat: 9.6225, lon: -67.2875, radio_km: 50,
+        anclas: [
+          { nombre: "Ortiz", lat: 9.6225, lon: -67.2875, radio_km: 22 },
+          { nombre: "San Francisco de Tiznados", lat: 9.5667, lon: -67.5500, radio_km: 28 },
+          { nombre: "San José de Tiznados", lat: 9.4667, lon: -67.5167, radio_km: 25 },
+          { nombre: "San Lorenzo de Tiznados", lat: 9.4000, lon: -67.3833, radio_km: 22 },
+        ],
+        aliases: ["ortiz"],
+      },
+      {
+        nombre: "Mellado", capital: "El Sombrero", lat: 9.3867, lon: -67.0583, radio_km: 45,
+        anclas: [
+          { nombre: "El Sombrero", lat: 9.3867, lon: -67.0583, radio_km: 28 },
+          { nombre: "Sosa", lat: 9.2500, lon: -66.9667, radio_km: 22 },
+        ],
+        aliases: ["mellado", "julian mellado", "j mellado", "el sombrero", "sombrero"],
+      },
+      {
+        nombre: "Miranda", capital: "Calabozo", lat: 8.9242, lon: -67.4292, radio_km: 85,
+        anclas: [
+          { nombre: "Calabozo", lat: 8.9242, lon: -67.4292, radio_km: 32 },
+          { nombre: "El Rastro", lat: 9.0717, lon: -67.4167, radio_km: 22 },
+          { nombre: "El Calvario", lat: 8.7725, lon: -66.9350, radio_km: 35 },
+          { nombre: "Guardatinajas", lat: 8.7419, lon: -67.7425, radio_km: 35 },
+          { nombre: "Uverito / Sur Miranda", lat: 8.5800, lon: -67.4500, radio_km: 30 },
+        ],
+        aliases: ["miranda", "francisco de miranda", "f de miranda", "fco de miranda", "calabozo"],
+      },
+      {
+        nombre: "Camaguán", capital: "Camaguán", lat: 8.1094, lon: -67.6064, radio_km: 35,
+        anclas: [
+          { nombre: "Camaguán", lat: 8.1094, lon: -67.6064, radio_km: 24 },
+          { nombre: "Puerto Miranda", lat: 7.9167, lon: -67.4667, radio_km: 20 },
+          { nombre: "Uverito (Camaguán)", lat: 8.2200, lon: -67.5600, radio_km: 18 },
+        ],
+        aliases: ["camaguan", "esteros de camaguan"],
+      },
+      {
+        nombre: "Guayabal", capital: "Guayabal", lat: 8.0011, lon: -67.4047, radio_km: 55,
+        anclas: [
+          { nombre: "Guayabal", lat: 8.0011, lon: -67.4047, radio_km: 28 },
+          { nombre: "Cazorla", lat: 8.1167, lon: -66.9833, radio_km: 35 },
+        ],
+        aliases: ["guayabal", "san geronimo de guayabal", "san jeronimo de guayabal", "s g de guayabal"],
+      },
+      {
+        nombre: "Monagas", capital: "Altagracia de Orituco", lat: 9.8603, lon: -66.3814, radio_km: 52,
+        anclas: [
+          { nombre: "Altagracia de Orituco", lat: 9.8603, lon: -66.3814, radio_km: 25 },
+          { nombre: "San Rafael de Orituco", lat: 9.7500, lon: -66.4333, radio_km: 20 },
+          { nombre: "Lezama", lat: 9.7333, lon: -66.2833, radio_km: 22 },
+          { nombre: "Paso Real de Macaira", lat: 9.7667, lon: -66.1500, radio_km: 22 },
+          { nombre: "San Francisco de Macaira", lat: 9.9333, lon: -66.0833, radio_km: 22 },
+          { nombre: "Sabana Grande de Orituco", lat: 9.7833, lon: -66.2000, radio_km: 20 },
+          { nombre: "Libertad de Orituco", lat: 9.6333, lon: -66.4333, radio_km: 22 },
+        ],
+        aliases: ["monagas", "jose tadeo monagas", "j t monagas", "jt monagas", "altagracia de orituco", "altagracia", "orituco"],
+      },
+      {
+        nombre: "Guaribe", capital: "San José de Guaribe", lat: 9.8617, lon: -65.8125, radio_km: 32,
+        anclas: [{ nombre: "San José de Guaribe", lat: 9.8617, lon: -65.8125, radio_km: 25 }],
+        aliases: ["guaribe", "san jose de guaribe", "s j de guaribe"],
+      },
+      {
+        nombre: "Chaguaramas", capital: "Chaguaramas", lat: 9.3358, lon: -66.2561, radio_km: 38,
+        anclas: [{ nombre: "Chaguaramas", lat: 9.3358, lon: -66.2561, radio_km: 30 }],
+        aliases: ["chaguaramas"],
+      },
+      {
+        nombre: "Rondón", capital: "Las Mercedes del Llano", lat: 9.1108, lon: -66.3978, radio_km: 65,
+        anclas: [
+          { nombre: "Las Mercedes del Llano", lat: 9.1108, lon: -66.3978, radio_km: 35 },
+          { nombre: "Santa Rita de Manapire", lat: 8.1833, lon: -66.2167, radio_km: 45 },
+          { nombre: "Cabruta", lat: 7.6481, lon: -66.2464, radio_km: 38 },
+        ],
+        aliases: ["rondon", "juan jose rondon", "j j rondon", "jj rondon", "las mercedes", "las mercedes del llano", "mercedes del llano", "cabruta"],
+      },
+      {
+        nombre: "Infante", capital: "Valle de la Pascua", lat: 9.2153, lon: -66.0072, radio_km: 55,
+        anclas: [
+          { nombre: "Valle de la Pascua", lat: 9.2153, lon: -66.0072, radio_km: 32 },
+          { nombre: "Espino", lat: 8.5567, lon: -66.0044, radio_km: 48 },
+          { nombre: "Parmana", lat: 7.8333, lon: -65.7667, radio_km: 35 },
+        ],
+        aliases: ["infante", "leonardo infante", "l infante", "valle de la pascua", "valle la pascua", "vlp"],
+      },
+      {
+        nombre: "Ribas", capital: "Tucupido", lat: 9.2819, lon: -65.7717, radio_km: 42,
+        anclas: [
+          { nombre: "Tucupido", lat: 9.2819, lon: -65.7717, radio_km: 28 },
+          { nombre: "San Rafael de Laya", lat: 9.4667, lon: -65.6500, radio_km: 25 },
+        ],
+        aliases: ["ribas", "rivas", "jose felix ribas", "jose felix rivas", "j f ribas", "jf ribas", "tucupido"],
+      },
+      {
+        nombre: "El Socorro", capital: "El Socorro", lat: 8.9953, lon: -65.7419, radio_km: 42,
+        anclas: [{ nombre: "El Socorro", lat: 8.9953, lon: -65.7419, radio_km: 32 }],
+        aliases: ["el socorro", "socorro"],
+      },
+      {
+        nombre: "Zaraza", capital: "Zaraza", lat: 9.3497, lon: -65.3247, radio_km: 42,
+        anclas: [
+          { nombre: "Zaraza", lat: 9.3497, lon: -65.3247, radio_km: 28 },
+          { nombre: "San José de Unare", lat: 9.4500, lon: -65.2333, radio_km: 24 },
+        ],
+        aliases: ["zaraza", "pedro zaraza", "p zaraza"],
+      },
+      {
+        nombre: "Santa María de Ipire", capital: "Santa María de Ipire", lat: 8.8111, lon: -65.3239, radio_km: 55,
+        anclas: [
+          { nombre: "Santa María de Ipire", lat: 8.8111, lon: -65.3239, radio_km: 35 },
+          { nombre: "Altamira", lat: 8.5600, lon: -65.4300, radio_km: 35 },
+        ],
+        aliases: ["santa maria de ipire", "sta maria de ipire", "santa maria", "ipire", "santa maria ipire"],
+      },
+    ];
+
+    const SECTOR_ESTILOS = {
+      "Agua": { color_hex: "#0ea5e9", kml_color: "ffe9a50e", emoji: "💧", kml_icon: "http://maps.google.com/mapfiles/kml/shapes/water.png" },
+      "Alimentación": { color_hex: "#10b981", kml_color: "ff81b910", emoji: "🍎", kml_icon: "http://maps.google.com/mapfiles/kml/shapes/grocery.png" },
+      "Educación": { color_hex: "#f59e0b", kml_color: "ff0b9ef5", emoji: "📓", kml_icon: "http://maps.google.com/mapfiles/kml/shapes/schools.png" },
+      "Comunicación": { color_hex: "#06b6d4", kml_color: "ffd4b606", emoji: "📻", kml_icon: "http://maps.google.com/mapfiles/kml/shapes/electronics.png" },
+      "Estaciones de Gasolina": { color_hex: "#ef4444", kml_color: "ff4444ef", emoji: "⛽", kml_icon: "http://maps.google.com/mapfiles/kml/shapes/gas_stations.png" },
+      "Transporte": { color_hex: "#6366f1", kml_color: "fff16663", emoji: "🚌", kml_icon: "http://maps.google.com/mapfiles/kml/shapes/bus.png" },
+      "Deportes": { color_hex: "#f97316", kml_color: "ff1673f9", emoji: "⚽", kml_icon: "http://maps.google.com/mapfiles/kml/shapes/play.png" },
+      "Salud": { color_hex: "#ec4899", kml_color: "ff9948ec", emoji: "🏥", kml_icon: "http://maps.google.com/mapfiles/kml/shapes/hospitals.png" },
+      "Energía": { color_hex: "#eab308", kml_color: "ff08b3ea", emoji: "⚡", kml_icon: "http://maps.google.com/mapfiles/kml/shapes/earthquake.png" },
+      "Seguridad": { color_hex: "#8b5cf6", kml_color: "fff65c8b", emoji: "🛡️", kml_icon: "http://maps.google.com/mapfiles/kml/shapes/police.png" },
+      "Vivienda": { color_hex: "#14b8a6", kml_color: "ffa6b814", emoji: "🏘️", kml_icon: "http://maps.google.com/mapfiles/kml/shapes/homegardenbusiness.png" },
+      "Cultura": { color_hex: "#a855f7", kml_color: "fff755a8", emoji: "🎭", kml_icon: "http://maps.google.com/mapfiles/kml/shapes/arts.png" },
+      "Instituciones": { color_hex: "#3b82f6", kml_color: "fff6823b", emoji: "🏛️", kml_icon: "http://maps.google.com/mapfiles/kml/shapes/ranger_station.png" },
+      "General": { color_hex: "#38bdf8", kml_color: "fff8bd38", emoji: "📍", kml_icon: "http://maps.google.com/mapfiles/kml/paddle/wht-circle.png" },
+    };
+
+    const SECTORES_PRINCIPALES = [
+      "Agua",
+      "Alimentación",
+      "Educación",
+      "Comunicación",
+      "Estaciones de Gasolina",
+      "Transporte",
+      "Deportes",
+    ];
+
+    const SECTOR_KEYWORDS = [
+      ["Agua", ["agua", "aguas", "hidroven", "hidropaez", "hidrolog", "acueducto", "pozo"]],
+      ["Alimentación", ["alimentacion", "clap", "mercal", "pdval", "cnae", "casa de alimentacion", "bodega"]],
+      ["Educación", ["educacion", "escuela", "liceo", "plantel", "universidad", "simoncito"]],
+      ["Comunicación", ["comunicacion", "emisora", "emisoras", "radio", "televisora", "medios", "prensa"]],
+      ["Estaciones de Gasolina", ["gasolina", "combustible", "estacion de servicio", "bomba", "pdv", "surtidor"]],
+      ["Transporte", ["transporte", "terminal", "transguarico", "parada", "vialidad", "aeropuerto"]],
+      ["Deportes", ["deporte", "deportes", "cancha", "estadio", "gimnasio", "polideportivo"]],
+      ["Salud", ["salud", "hospital", "cdi", "ambulatorio", "clinica", "consultorio", "asic"]],
+      ["Energía", ["energia", "electricidad", "corpoelec", "subestacion", "gas"]],
+      ["Seguridad", ["seguridad", "policia", "cuadrante", "proteccion civil", "bombero"]],
+      ["Vivienda", ["vivienda", "urbanismo", "gmvv", "obra", "infraestructura"]],
+      ["Cultura", ["cultura", "fundaculgua", "ateneo", "patrimonio"]],
+      ["Instituciones", ["caracterizacion", "institucion", "instituciones"]],
+    ];
+
+    // =========================================================================
+    // 2. MOTOR DE LIMPIEZA Y AUDITORÍA ESPACIAL EN JAVASCRIPT
+    // =========================================================================
+    function limpiarTexto(val) {
+      if (val === null || val === undefined) return "";
+      const s = String(val).replace(/\r\n/g, " ").replace(/\n/g, " ").replace(/\t/g, " ").replace(/\s+/g, " ").trim();
+      return ["none", "null", "nan"].includes(s.toLowerCase()) ? "" : s;
+    }
+
+    function quitarAcentos(txt) {
+      return txt.normalize("NFKD").replace(/[\u0300-\u036f]/g, "");
+    }
+
+    function normalizarClave(txt) {
+      return quitarAcentos(limpiarTexto(txt).toLowerCase())
+        .replace(/[^a-z0-9\s]/g, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+    }
+
+    function titleCase(str) {
+      return str.replace(/\S+/g, (w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase());
+    }
+
+    function normalizarSector(bruto, fallback = "General") {
+      const clave = normalizarClave(bruto);
+      if (!clave) return fallback;
+      for (const [canonico, kws] of SECTOR_KEYWORDS) {
+        if (kws.some((kw) => clave.includes(kw))) return canonico;
+      }
+      const limpio = limpiarTexto(bruto);
+      return limpio ? titleCase(limpio) : fallback;
+    }
+
+    function normalizarMunicipio(valor) {
+      const bruto = limpiarTexto(valor);
+      if (!bruto) return { nombre: "", ref: null };
+      const clave = normalizarClave(bruto);
+      const sinPrefijo = clave.replace(/^(municipio|mcpo|mpio|mun)\s+/, "").trim();
+
+      for (const m of MUNICIPIOS_GUARICO) {
+        for (const a of m.aliases) {
+          if (sinPrefijo === a || clave === a) return { nombre: m.nombre, ref: m };
+        }
+      }
+
+      const candidatos = [];
+      for (const m of MUNICIPIOS_GUARICO) {
+        for (const a of m.aliases) {
+          if (a.length >= 4 && new RegExp(`\\b${a.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`).test(sinPrefijo)) {
+            candidatos.push({ len: a.length, m });
+          }
+        }
+      }
+      if (candidatos.length) {
+        candidatos.sort((a, b) => b.len - a.len);
+        return { nombre: candidatos[0].m.nombre, ref: candidatos[0].m };
+      }
+      return { nombre: titleCase(bruto), ref: null };
+    }
+
+    function haversineKm(lat1, lon1, lat2, lon2) {
+      const R = 6371.0088;
+      const p1 = (lat1 * Math.PI) / 180;
+      const p2 = (lat2 * Math.PI) / 180;
+      const dp = ((lat2 - lat1) * Math.PI) / 180;
+      const dl = ((lon2 - lon1) * Math.PI) / 180;
+      const a = Math.sin(dp / 2) ** 2 + Math.cos(p1) * Math.cos(p2) * Math.sin(dl / 2) ** 2;
+      return 2 * R * Math.asin(Math.min(1, Math.sqrt(a)));
+    }
+
+    const DMS_REGEX = /([NSOEW])?\s*([-+])?\s*(\d{1,3})\s*[°º˚]\s*(\d{1,2}(?:[.,]\d+)?)\s*(?:['’′]|min)?\s*(?:(\d{1,2}(?:[.,]\d+)?)\s*(?:["”″]|''|seg)?)?\s*([NSOEW])?/gi;
+
+    function parseDmsMatch(m) {
+      const deg = parseFloat(m[3].replace(",", "."));
+      const mins = parseFloat(m[4].replace(",", "."));
+      const sec = m[5] ? parseFloat(m[5].replace(",", ".")) : 0;
+      if (isNaN(deg) || isNaN(mins) || isNaN(sec) || mins >= 60 || sec >= 60) return null;
+      let val = Math.abs(deg) + mins / 60 + sec / 3600;
+      const hemi = ((m[1] || m[6] || "") + "").toUpperCase() || null;
+      if (m[2] === "-" || ["S", "O", "W"].includes(hemi)) val = -val;
+      return { val, hemi };
+    }
+
+    function parsearValorUnico(texto, esLon = null) {
+      if (texto === null || texto === undefined) return null;
+      if (typeof texto === "number") return !isNaN(texto) && texto !== 0 ? texto : null;
+      let s = limpiarTexto(texto);
+      if (!s) return null;
+      if (["s i", "si", "n a", "na", "no tiene", "pendiente", "sin informacion", "por levantar", "ninguno", "0"].includes(normalizarClave(s))) {
+        return null;
+      }
+      s = s.replace(/\b(latitud|longitud|lat|lon|lng|long|coordenadas?|norte|este)\b\.?\s*[:=]?/gi, " ").trim();
+
+      DMS_REGEX.lastIndex = 0;
+      const dmsM = DMS_REGEX.exec(s);
+      if (dmsM) {
+        const res = parseDmsMatch(dmsM);
+        if (res) return res.val;
+      }
+
+      const sNorm = s.replace(/(\d),(\d)/g, "$1.$2");
+      const hemiM = sNorm.match(/\b([NSOEW])\b/i);
+      const hemi = hemiM ? hemiM[1].toUpperCase() : null;
+      const numM = sNorm.match(/[-+]?\d+(?:\.\d+)?/);
+      if (!numM) return null;
+      let val = parseFloat(numM[0]);
+      if (isNaN(val) || val === 0) return null;
+      if (["S", "O", "W"].includes(hemi)) val = -Math.abs(val);
+      else if (["N", "E"].includes(hemi) && esLon === false) val = Math.abs(val);
+      return val;
+    }
+
+    function utmAWgs84(easting, northing, zona = 19, hemisferioNorte = true) {
+      const a = 6378137.0;
+      const f = 1.0 / 298.257223563;
+      const e2 = f * (2.0 - f);
+      const ePrime2 = e2 / (1.0 - e2);
+      const k0 = 0.9996;
+
+      const x = easting - 500000.0;
+      const y = hemisferioNorte ? northing : northing - 10000000.0;
+
+      const m = y / k0;
+      const mu = m / (a * (1.0 - e2 / 4.0 - 3.0 * (e2 ** 2) / 64.0 - 5.0 * (e2 ** 3) / 256.0));
+      const e1 = (1.0 - Math.sqrt(1.0 - e2)) / (1.0 + Math.sqrt(1.0 - e2));
+      const j1 = 3.0 * e1 / 2.0 - 27.0 * (e1 ** 3) / 32.0;
+      const j2 = 21.0 * (e1 ** 2) / 16.0 - 55.0 * (e1 ** 4) / 32.0;
+      const j3 = 151.0 * (e1 ** 3) / 96.0;
+      const j4 = 1097.0 * (e1 ** 4) / 512.0;
+
+      const fp = mu + j1 * Math.sin(2.0 * mu) + j2 * Math.sin(4.0 * mu) + j3 * Math.sin(6.0 * mu) + j4 * Math.sin(8.0 * mu);
+      const sinFp = Math.sin(fp);
+      const cosFp = Math.cos(fp);
+      const tanFp = Math.tan(fp);
+
+      const c1 = ePrime2 * (cosFp ** 2);
+      const t1 = tanFp ** 2;
+      const r1 = a * (1.0 - e2) / ((1.0 - e2 * (sinFp ** 2)) ** 1.5);
+      const n1 = a / Math.sqrt(1.0 - e2 * (sinFp ** 2));
+      const d = x / (n1 * k0);
+
+      const q1 = n1 * tanFp / r1;
+      const q2 = (d ** 2) / 2.0;
+      const q3 = (5.0 + 3.0 * t1 + 10.0 * c1 - 4.0 * (c1 ** 2) - 9.0 * ePrime2) * (d ** 4) / 24.0;
+      const q4 = (61.0 + 90.0 * t1 + 298.0 * c1 + 45.0 * (t1 ** 2) - 3.0 * (c1 ** 2) - 252.0 * ePrime2) * (d ** 6) / 720.0;
+      const latRad = fp - q1 * (q2 - q3 + q4);
+
+      const q5 = d;
+      const q6 = (1.0 + 2.0 * t1 + c1) * (d ** 3) / 6.0;
+      const q7 = (5.0 - 2.0 * c1 + 28.0 * t1 - 3.0 * (c1 ** 2) + 8.0 * ePrime2 + 24.0 * (t1 ** 2)) * (d ** 5) / 120.0;
+      const lon0Rad = (((zona - 1) * 6 - 180 + 3) * Math.PI) / 180;
+      const lonRad = lon0Rad + (q5 - q6 + q7) / cosFp;
+
+      return { lat: (latRad * 180) / Math.PI, lon: (lonRad * 180) / Math.PI };
+    }
+
+    function extraerGoogleMaps(texto) {
+      if (!texto) return null;
+      const low = texto.toLowerCase();
+      if (!low.includes("maps") && !low.includes("goo.gl") && !low.includes("!3d")) return null;
+      let dec = texto;
+      try { dec = decodeURIComponent(texto); } catch (_) {}
+      const patrones = [
+        /@([-+]?\d{1,2}\.\d+)\s*,\s*([-+]?\d{1,3}\.\d+)/,
+        /[?&](?:q|ll|query|center)=([-+]?\d{1,2}\.\d+)\s*,\s*([-+]?\d{1,3}\.\d+)/,
+        /!3d([-+]?\d{1,2}\.\d+)!4d([-+]?\d{1,3}\.\d+)/,
+      ];
+      for (const pat of patrones) {
+        const m = dec.match(pat);
+        if (m) {
+          const v1 = parseFloat(m[1]);
+          const v2 = parseFloat(m[2]);
+          if (!isNaN(v1) && !isNaN(v2)) return { lat: v1, lon: v2 };
+        }
+      }
+      return null;
+    }
+
+    function intentarUtmGuarico(v1, v2, textoContexto = "", munRef = null) {
+      let easting = null;
+      let northing = null;
+      if (v1 >= 140000 && v1 <= 860000 && v2 >= 780000 && v2 <= 1220000) {
+        easting = v1; northing = v2;
+      } else if (v2 >= 140000 && v2 <= 860000 && v1 >= 780000 && v1 <= 1220000) {
+        easting = v2; northing = v1;
+      } else {
+        return null;
+      }
+
+      const zonaM = textoContexto.match(/\b(19|20)\s*[NP]?\b/i);
+      if (zonaM) {
+        const z = parseInt(zonaM[1], 10);
+        const res = utmAWgs84(easting, northing, z);
+        return { ...res, zona: z };
+      }
+
+      let zonasOrden = [19, 20];
+      if (easting >= 480000) zonasOrden = [19, 20];
+      else if (easting < 360000) zonasOrden = [20, 19];
+      else if (munRef && munRef.lon > -66.0) zonasOrden = [20, 19];
+
+      for (const z of zonasOrden) {
+        const res = utmAWgs84(easting, northing, z);
+        if (res.lat >= GUARICO_LAT_MIN && res.lat <= GUARICO_LAT_MAX && res.lon >= GUARICO_LON_MIN && res.lon <= GUARICO_LON_MAX) {
+          return { ...res, zona: z };
+        }
+      }
+      const res = utmAWgs84(easting, northing, zonasOrden[0]);
+      return { ...res, zona: zonasOrden[0] };
+    }
+
+    function parsearParCoordenadas(textoComb, textoLat, textoLon, munRef = null) {
+      const notas = [];
+      let lat = null;
+      let lon = null;
+
+      const sLat = limpiarTexto(textoLat);
+      const sLon = limpiarTexto(textoLon);
+      const sComb = limpiarTexto(textoComb);
+
+      for (const urlCand of [sComb, sLat, sLon]) {
+        const gm = extraerGoogleMaps(urlCand);
+        if (gm) {
+          lat = gm.lat; lon = gm.lon;
+          notas.push("Extraída de enlace Google Maps");
+          break;
+        }
+      }
+
+      if ((lat === null || lon === null) && (sLat || sLon)) {
+        lat = parsearValorUnico(textoLat, false);
+        lon = parsearValorUnico(textoLon, true);
+      }
+
+      if ((lat === null || lon === null) && sComb) {
+        const clave = normalizarClave(sComb);
+        if (!["s i", "n a", "no tiene", "pendiente", "sin informacion", "por levantar"].includes(clave)) {
+          const matches = Array.from(sComb.matchAll(new RegExp(DMS_REGEX.source, "gi")));
+          if (matches.length >= 2) {
+            const p1 = parseDmsMatch(matches[0]);
+            const p2 = parseDmsMatch(matches[1]);
+            if (p1 && p2) {
+              if (["O", "W", "E"].includes(p1.hemi) || ["N", "S"].includes(p2.hemi)) {
+                lon = p1.val; lat = p2.val;
+              } else {
+                lat = p1.val; lon = p2.val;
+              }
+            }
+          }
+
+          if (lat === null || lon === null) {
+            const sClean = sComb.replace(/(\d),(\d)/g, "$1.$2");
+            const latLbl = sClean.match(/(?:latitud|lat\.?|norte)\s*[:=]?\s*([-+]?\d+(?:\.\d+)?)\s*([NS])?/i);
+            const lonLbl = sClean.match(/(?:longitud|long?\.?|lng\.?|este)\s*[:=]?\s*([-+]?\d+(?:\.\d+)?)\s*([OEW])?/i);
+            if (latLbl && lonLbl) {
+              let lv = parseFloat(latLbl[1]);
+              let lov = parseFloat(lonLbl[1]);
+              if (!isNaN(lv) && !isNaN(lov)) {
+                if ((latLbl[2] || "").toUpperCase() === "S") lv = -Math.abs(lv);
+                if (["O", "W"].includes((lonLbl[2] || "").toUpperCase())) lov = -Math.abs(lov);
+                lat = lv; lon = lov;
+              }
+            }
+          }
+
+          if (lat === null || lon === null) {
+            const sClean = sComb
+              .replace(/(\d),(\d)/g, "$1.$2")
+              .replace(/\b(latitud|longitud|lat|lon|lng|long|coordenadas?|utm|zona|norte|este)\b\.?\s*[:=]?/gi, " ");
+            const nums = sClean.match(/[-+]?\d+(?:\.\d+)?/g) || [];
+            if (nums.length >= 2) {
+              const v1 = parseFloat(nums[0]);
+              const v2 = parseFloat(nums[1]);
+              if (!isNaN(v1) && !isNaN(v2) && v1 !== 0 && v2 !== 0) {
+                lat = v1; lon = v2;
+              }
+            }
+          }
+        }
+      }
+
+      if (lat !== null && lon !== null) {
+        const utmRes = intentarUtmGuarico(lat, lon, `${sComb} ${sLat} ${sLon}`, munRef);
+        if (utmRes) {
+          lat = utmRes.lat;
+          lon = utmRes.lon;
+          notas.push(`Convertida de UTM Zona ${utmRes.zona}N`);
+        }
+      }
+
+      function restaurarDecimal(v) {
+        if (v === null || Math.abs(v) <= 1000.0) return { val: v, ok: false };
+        const signo = v < 0 ? -1 : 1;
+        const digs = String(Math.round(Math.abs(v)));
+        if (digs.length >= 6) {
+          if (["64", "65", "66", "67", "68"].includes(digs.slice(0, 2))) {
+            return { val: signo * parseFloat(`${digs.slice(0, 2)}.${digs.slice(2)}`), ok: true };
+          }
+          if (["7", "8", "9"].includes(digs[0])) {
+            return { val: signo * parseFloat(`${digs[0]}.${digs.slice(1)}`), ok: true };
+          }
+          if (digs.slice(0, 2) === "10") {
+            return { val: signo * parseFloat(`${digs.slice(0, 2)}.${digs.slice(2)}`), ok: true };
+          }
+        }
+        return { val: v, ok: false };
+      }
+
+      const rLat = restaurarDecimal(lat);
+      const rLon = restaurarDecimal(lon);
+      if (rLat.ok || rLon.ok) {
+        lat = rLat.val;
+        lon = rLon.val;
+        notas.push("Punto decimal restaurado");
+      }
+
+      if (lat !== null && lon !== null && Math.abs(lat) >= 64.5 && Math.abs(lat) <= 68.5 && lon >= 7.0 && lon <= 11.0) {
+        const tmp = lat;
+        lat = lon;
+        lon = tmp;
+        notas.push("Lat/Lon intercambiadas corregidas");
+      }
+
+      if (lon !== null && lon >= 60.0 && lon <= 74.0) {
+        lon = -Math.abs(lon);
+        notas.push("Longitud positiva corregida a negativa");
+      }
+
+      return { lat, lon, notas };
+    }
+
+    function validarCoordenada(lat, lon, munRef, munBruto, notas) {
+      const sufijo = notas.length ? ` [${notas.join("; ")}]` : "";
+
+      if (lat === null || lon === null) {
+        return {
+          coincide: "NO",
+          diagnostico: "Sin coordenada válida (faltante, vacía o formato no reconocido).",
+          distKm: null,
+          munDetectado: null,
+        };
+      }
+
+      if ((Math.abs(lat) > 50 && Math.abs(lon) >= 4 && Math.abs(lon) <= 14) || lat < -50) {
+        return {
+          coincide: "NO",
+          diagnostico: `Coordenadas aparentemente invertidas (Lat=${lat.toFixed(5)}, Lon=${lon.toFixed(5)}). Intercambie Latitud y Longitud.${sufijo}`,
+          distKm: null,
+          munDetectado: null,
+        };
+      }
+
+      if (!(lat >= GUARICO_LAT_MIN && lat <= GUARICO_LAT_MAX && lon >= GUARICO_LON_MIN && lon <= GUARICO_LON_MAX)) {
+        return {
+          coincide: "NO",
+          diagnostico: `Coordenada fuera del rango geográfico de Guárico (Lat ${lat.toFixed(5)}, Lon ${lon.toFixed(5)}; esperado Lat ${GUARICO_LAT_MIN}..${GUARICO_LAT_MAX}, Lon ${GUARICO_LON_MIN}..${GUARICO_LON_MAX}).${sufijo}`,
+          distKm: null,
+          munDetectado: null,
+        };
+      }
+
+      let mejorMun = null;
+      let mejorAnclaDist = Infinity;
+      let mejorAnclaNombre = "";
+      for (const m of MUNICIPIOS_GUARICO) {
+        for (const a of m.anclas) {
+          const d = haversineKm(lat, lon, a.lat, a.lon);
+          if (d < mejorAnclaDist) {
+            mejorAnclaDist = d;
+            mejorMun = m;
+            mejorAnclaNombre = a.nombre;
+          }
+        }
+      }
+
+      if (!munRef) {
+        const distM = mejorMun ? haversineKm(lat, lon, mejorMun.lat, mejorMun.lon) : null;
+        const extra = mejorMun ? ` La coordenada cae cerca de ${mejorMun.nombre} (${mejorAnclaNombre}, a ${mejorAnclaDist.toFixed(1)} km).` : "";
+        const etq = munBruto ? `'${munBruto}'` : "(vacío)";
+        return {
+          coincide: "NO",
+          diagnostico: `Municipio declarado ${etq} no reconocido dentro de los 15 municipios de Guárico.${extra}${sufijo}`,
+          distKm: distM !== null ? Number(distM.toFixed(2)) : null,
+          munDetectado: mejorMun ? mejorMun.nombre : null,
+        };
+      }
+
+      const distCentro = haversineKm(lat, lon, munRef.lat, munRef.lon);
+      const distAnclaDecl = Math.min(...munRef.anclas.map((a) => haversineKm(lat, lon, a.lat, a.lon)));
+      const dentroAnclaDecl = munRef.anclas.some((a) => haversineKm(lat, lon, a.lat, a.lon) <= a.radio_km);
+      const dentroRadioPrincipal = distCentro <= munRef.radio_km;
+
+      const caeEnOtro =
+        mejorMun !== null &&
+        mejorMun.nombre !== munRef.nombre &&
+        mejorAnclaDist < distAnclaDecl * 0.45 &&
+        distAnclaDecl > 18.0;
+
+      if ((dentroRadioPrincipal || dentroAnclaDecl) && !caeEnOtro) {
+        return {
+          coincide: "SÍ",
+          diagnostico: `Coordenada válida en ${munRef.nombre} (${distCentro.toFixed(1)} km del centro de referencia ${munRef.capital}).${sufijo}`,
+          distKm: Number(distCentro.toFixed(2)),
+          munDetectado: munRef.nombre,
+        };
+      }
+
+      if (mejorMun && mejorMun.nombre !== munRef.nombre) {
+        return {
+          coincide: "NO",
+          diagnostico: `No coincide con ${munRef.nombre} (${distCentro.toFixed(1)} km de ${munRef.capital}); la coordenada cae en jurisdicción de ${mejorMun.nombre} (cerca de ${mejorAnclaNombre}, a ${mejorAnclaDist.toFixed(1)} km).${sufijo}`,
+          distKm: Number(distCentro.toFixed(2)),
+          munDetectado: mejorMun.nombre,
+        };
+      }
+
+      return {
+        coincide: "NO",
+        diagnostico: `Fuera del radio esperado de ${munRef.nombre} (${distCentro.toFixed(1)} km de ${munRef.capital}, máx. ${munRef.radio_km} km).${sufijo}`,
+        distKm: Number(distCentro.toFixed(2)),
+        munDetectado: mejorMun ? mejorMun.nombre : null,
+      };
+    }
+
+    const NOMBRE_COL_KWS = [
+      "nombre", "institucion", "establecimiento", "plantel", "escuela", "liceo", "centro",
+      "obra", "proyecto", "infraestructura", "instalacion", "cancha", "pozo", "planta",
+      "base", "clap", "bodega", "hospital", "ambulatorio", "cdi", "denominacion", "ente"
+    ];
+
+    function clasificarColumna(headerTxt) {
+      const clave = normalizarClave(headerTxt);
+      if (!clave) return null;
+      const palabras = new Set(clave.split(" "));
+
+      if (palabras.has("latitud") || palabras.has("lat") || ["coord y", "coordenada y", "coordenada norte"].includes(clave)) return "latitud";
+      if (palabras.has("longitud") || palabras.has("lon") || palabras.has("lng") || palabras.has("long") || ["coord x", "coordenada x", "coordenada este"].includes(clave)) return "longitud";
+      if (clave.includes("coordenada") || clave.includes("lat long") || clave.includes("latitud longitud") || clave === "gps") return "coordenadas";
+      if (clave.includes("municipio") || ["mcpo", "mpio", "mun"].includes(clave)) return "municipio";
+      if (clave.includes("parroquia") || ["pq", "parr"].includes(clave)) return "parroquia";
+      if (["telefono", "tlf", "telf", "celular", "movil"].some((k) => clave.includes(k))) return "telefono";
+      if (["responsable", "director", "encargado", "coordinador", "vocero", "jefe", "representante"].some((k) => clave.includes(k))) return "responsable";
+      if (["comunidad", "direccion", "urbanizacion", "barrio", "caserio", "localidad"].some((k) => clave.includes(k))) return "comunidad";
+      if (["sector", "area", "categoria"].includes(clave)) return "sector";
+      if (NOMBRE_COL_KWS.some((k) => clave.includes(k))) return "nombre";
+      if (clave.includes("ubicacion")) return "comunidad";
+      return null;
+    }
+
+    function construirMatrizDescombinada(ws) {
+      const ref = ws["!ref"];
+      if (!ref) return [];
+      const range = XLSX.utils.decode_range(ref);
+      const rows = range.e.r + 1;
+      const cols = range.e.c + 1;
+      const matrix = Array.from({ length: rows }, () => Array(cols).fill(null));
+
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const addr = XLSX.utils.encode_cell({ r, c });
+          if (ws[addr] && ws[addr].v !== undefined) {
+            matrix[r][c] = ws[addr].v;
+          }
+        }
+      }
+
+      for (const mr of ws["!merges"] || []) {
+        const topVal = matrix[mr.s.r] ? matrix[mr.s.r][mr.s.c] : null;
+        if (topVal !== null && topVal !== undefined) {
+          for (let r = mr.s.r; r <= mr.e.r; r++) {
+            for (let c = mr.s.c; c <= mr.e.c; c++) {
+              matrix[r][c] = topVal;
+            }
+          }
+        }
+      }
+      return matrix;
+    }
+
+    function detectarFilaEncabezado(matrix) {
+      const limit = Math.min(matrix.length, 30);
+      let mejorFila = -1;
+      let mejorPuntaje = -1;
+
+      for (let r = 0; r < limit; r++) {
+        const vals = matrix[r].map(limpiarTexto);
+        const noVacios = vals.filter(Boolean);
+        if (noVacios.length < 2) continue;
+
+        const roles = noVacios.map(clasificarColumna).filter(Boolean);
+        if (!roles.length) continue;
+
+        let puntaje = new Set(roles).size * 10 + roles.length * 3 + noVacios.length;
+        if (roles.includes("municipio")) puntaje += 15;
+        if (roles.some((x) => ["latitud", "longitud", "coordenadas"].includes(x))) puntaje += 15;
+        if (roles.includes("nombre")) puntaje += 10;
+
+        if (puntaje > mejorPuntaje) {
+          mejorPuntaje = puntaje;
+          mejorFila = r;
+        }
+      }
+
+      if (mejorFila !== -1 && mejorFila + 1 < matrix.length) {
+        const valsNext = matrix[mejorFila + 1].map(limpiarTexto);
+        const rolesNext = valsNext.map(clasificarColumna).filter(Boolean);
+        if (rolesNext.some((x) => x === "latitud" || x === "longitud") && valsNext.filter(Boolean).length >= 2) {
+          const rolesCurr = matrix[mejorFila].map(limpiarTexto).map(clasificarColumna).filter(Boolean);
+          if (!rolesCurr.includes("latitud") && !rolesCurr.includes("longitud")) {
+            return mejorFila + 1;
+          }
+        }
+      }
+      return mejorFila;
+    }
+
+    function esFilaResumenOVacia(vals) {
+      const noVacios = vals.filter(Boolean);
+      if (!noVacios.length) return true;
+      if (noVacios.length === 1 && /^[\d.\-]+$/.test(noVacios[0])) return true;
+      if (noVacios.length <= 2 && noVacios.every((v) => /^[\d.\-/]+$/.test(v))) return true;
+      const primero = normalizarClave(noVacios[0]);
+      if (noVacios.length <= 2 && ["total", "subtotal", "observacion", "nota", "fuente"].some((p) => primero.startsWith(p))) {
+        return true;
+      }
+      return false;
+    }
+
+    function procesarWorkbookCliente(nombreArchivo, arrayBuffer) {
+      const wb = XLSX.read(arrayBuffer, { type: "array" });
+      const stem = nombreArchivo.replace(/\.(xlsx|xls)$/i, "");
+      const sectorArchivo = normalizarSector(stem, "General");
+      const registros = [];
+
+      for (const sheetName of wb.SheetNames) {
+        const ws = wb.Sheets[sheetName];
+        const matrix = construirMatrizDescombinada(ws);
+        if (matrix.length < 2) continue;
+
+        const headerIdx = detectarFilaEncabezado(matrix);
+        if (headerIdx === -1) continue;
+
+        const headerRow = matrix[headerIdx];
+        let lastCol = headerRow.length - 1;
+        while (lastCol > 0 && !limpiarTexto(headerRow[lastCol])) lastCol--;
+
+        const originalHeaders = [];
+        const colRoles = {};
+        for (let c = 0; c <= lastCol; c++) {
+          const hTxt = limpiarTexto(headerRow[c]);
+          const parentTxt = headerIdx > 0 ? limpiarTexto(matrix[headerIdx - 1][c]) : "";
+          originalHeaders.push(hTxt || `Columna_${c + 1}`);
+          const rol = clasificarColumna(hTxt) || clasificarColumna(`${parentTxt} ${hTxt}`);
+          if (rol && colRoles[rol] === undefined) colRoles[rol] = c;
+        }
+
+        const esHojaGenerica = /^(hoja|sheet)\s*\d*$/.test(normalizarClave(sheetName));
+        const sectorHojaCand = normalizarSector(sheetName, "");
+        const sectorHoja =
+          !esHojaGenerica && sectorHojaCand && !["General", "Instituciones"].includes(sectorHojaCand)
+            ? sectorHojaCand
+            : sectorArchivo;
+
+        for (let r = headerIdx + 1; r < matrix.length; r++) {
+          const filaRaw = matrix[r].slice(0, lastCol + 1);
+          const filaVals = filaRaw.map(limpiarTexto);
+          if (esFilaResumenOVacia(filaVals)) continue;
+
+          const getVal = (rol) => (colRoles[rol] !== undefined ? filaVals[colRoles[rol]] : "");
+
+          let nombreInst = getVal("nombre");
+          if (!nombreInst) {
+            for (let c = 0; c < filaVals.length; c++) {
+              const v = filaVals[c];
+              if (v && !/^\d+$/.test(v) && ![colRoles.municipio, colRoles.parroquia, colRoles.latitud, colRoles.longitud, colRoles.coordenadas].includes(c)) {
+                nombreInst = v;
+                break;
+              }
+            }
+          }
+          if (!nombreInst) nombreInst = `Registro fila ${r + 1}`;
+
+          const munOrig = getVal("municipio");
+          const { nombre: munNorm, ref: munRef } = normalizarMunicipio(munOrig);
+          if (colRoles.municipio !== undefined && munNorm) {
+            filaRaw[colRoles.municipio] = munNorm;
+          }
+
+          const parroquia = getVal("parroquia") ? titleCase(getVal("parroquia")) : "";
+          const comunidad = getVal("comunidad");
+          const responsable = getVal("responsable") ? titleCase(getVal("responsable")) : "";
+          const telefono = getVal("telefono");
+          const sectorCelda = getVal("sector");
+          const sectorFinal = sectorCelda ? normalizarSector(sectorCelda, sectorHoja) : sectorHoja;
+
+          const latRaw = colRoles.latitud !== undefined ? filaRaw[colRoles.latitud] : null;
+          const lonRaw = colRoles.longitud !== undefined ? filaRaw[colRoles.longitud] : null;
+          const combRaw = colRoles.coordenadas !== undefined ? filaRaw[colRoles.coordenadas] : null;
+
+          const { lat, lon, notas } = parsearParCoordenadas(combRaw, latRaw, lonRaw, munRef);
+          const valRes = validarCoordenada(lat, lon, munRef, munOrig, notas);
+
+          registros.push({
+            id: `${stem}_${sheetName}_${r + 1}_${Math.random().toString(36).slice(2, 6)}`,
+            archivo_origen: nombreArchivo,
+            hoja: sheetName,
+            fila: r + 1,
+            sector: sectorFinal,
+            nombre: nombreInst,
+            municipio: munNorm || munOrig || "Sin especificar",
+            municipio_original: munOrig,
+            municipio_detectado: valRes.munDetectado,
+            parroquia: parroquia || "Sin especificar",
+            comunidad,
+            responsable,
+            telefono,
+            lat: lat !== null ? Number(lat.toFixed(6)) : null,
+            lon: lon !== null ? Number(lon.toFixed(6)) : null,
+            distancia_km: valRes.distKm,
+            coincide_municipio: valRes.coincide,
+            diagnostico: valRes.diagnostico,
+            original_headers: originalHeaders,
+            original_row: filaRaw.map((v) => (v === null || v === undefined ? "" : v)),
+          });
+        }
+      }
+      return registros;
+    }
+
+    function marcarDuplicados(registros) {
+      const gruposNombre = new Map();
+      for (let i = 0; i < registros.length; i++) {
+        const r = registros[i];
+        r.es_duplicado = false;
+        r.duplicado_info = "";
+        const nomClave = normalizarClave(r.nombre);
+        if (nomClave.length >= 4) {
+          const k = `${nomClave}|${normalizarClave(r.municipio)}`;
+          if (!gruposNombre.has(k)) gruposNombre.set(k, []);
+          gruposNombre.get(k).push(i);
+        }
+      }
+      for (const indices of gruposNombre.values()) {
+        if (indices.length > 1) {
+          for (const idx of indices) {
+            registros[idx].es_duplicado = true;
+            registros[idx].duplicado_info = `Nombre repetido en ${registros[idx].municipio} (${indices.length} veces)`;
+          }
+        }
+      }
+
+      const conCoord = registros
+        .map((r, idx) => ({ r, idx }))
+        .filter(({ r }) => r.lat !== null && r.lon !== null);
+      for (let i = 0; i < conCoord.length; i++) {
+        const { r: ra, idx: idxA } = conCoord[i];
+        for (let j = i + 1; j < conCoord.length; j++) {
+          const { r: rb, idx: idxB } = conCoord[j];
+          if (Math.abs(ra.lat - rb.lat) > 0.001 || Math.abs(ra.lon - rb.lon) > 0.001) continue;
+          if (haversineKm(ra.lat, ra.lon, rb.lat, rb.lon) < 0.05) {
+            for (const [idxX, otro] of [[idxA, rb], [idxB, ra]]) {
+              registros[idxX].es_duplicado = true;
+              const nota = `Coordenada a <50 m de '${otro.nombre}'`;
+              registros[idxX].duplicado_info = registros[idxX].duplicado_info ? `${registros[idxX].duplicado_info}; ${nota}` : nota;
+            }
+          }
+        }
+      }
+      return registros.filter((r) => r.es_duplicado).length;
+    }
+
+    function construirPayloadDesdeRegistros(registros) {
+      const nDuplicados = marcarDuplicados(registros);
+      const total = registros.length;
+      const coinciden = registros.filter((r) => r.coincide_municipio === "SÍ").length;
+      const sectores = Array.from(new Set(registros.map((r) => r.sector))).sort((a, b) => a.localeCompare(b, "es"));
+      const municipiosConDatos = Array.from(new Set(registros.map((r) => r.municipio))).sort((a, b) => a.localeCompare(b, "es"));
+      const estilosSectores = {};
+      for (const s of sectores) {
+        estilosSectores[s] = (SECTOR_ESTILOS[s] || SECTOR_ESTILOS.General).color_hex;
+      }
+
+      return {
+        generado_en: new Date().toLocaleString("es-VE"),
+        resumen: {
+          total,
+          coinciden,
+          no_coinciden: total - coinciden,
+          duplicados: nDuplicados,
+          porcentaje_valido: total ? Number(((coinciden / total) * 100).toFixed(1)) : 0,
+        },
+        sectores,
+        estilos_sectores: estilosSectores,
+        municipios_con_datos: municipiosConDatos,
+        municipios_referencia: MUNICIPIOS_GUARICO.map((m) => ({
+          nombre: m.nombre, capital: m.capital, lat: m.lat, lon: m.lon, radio_km: m.radio_km,
+        })),
+        registros,
+      };
+    }
+
+    // =========================================================================
+    // 3. EXPORTADORES CLIENTE (.KMZ Y .XLSX CON FORMATO CONDICIONAL + FILTROS)
+    // =========================================================================
+    function xmlEscape(txt) {
+      return String(txt || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function descargarBlob(blob, filename) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(() => {
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+      }, 400);
+    }
+
+    async function exportarKmzCliente(registros) {
+      const verificados = registros.filter(
+        (r) => r.coincide_municipio === "SÍ" && r.lat !== null && r.lon !== null
+      );
+
+      const sectores = Array.from(new Set([...verificados.map((r) => r.sector), ...Object.keys(SECTOR_ESTILOS)])).sort();
+      const stylesXml = sectores.map((sec) => {
+        const est = SECTOR_ESTILOS[sec] || SECTOR_ESTILOS.General;
+        const sid = `style_${normalizarClave(sec).replace(/[^a-z0-9]+/g, "_")}`;
+        return `  <Style id="${sid}">
+    <IconStyle><color>${est.kml_color}</color><scale>1.1</scale><Icon><href>${est.kml_icon}</href></Icon></IconStyle>
+    <LabelStyle><scale>0.85</scale></LabelStyle>
+  </Style>`;
+      }).join("\n");
+
+      const arbol = new Map();
+      for (const r of verificados) {
+        if (!arbol.has(r.sector)) arbol.set(r.sector, new Map());
+        const mMap = arbol.get(r.sector);
+        if (!mMap.has(r.municipio)) mMap.set(r.municipio, []);
+        mMap.get(r.municipio).push(r);
+      }
+
+      const foldersXml = [];
+      for (const sector of Array.from(arbol.keys()).sort()) {
+        const sid = `style_${normalizarClave(sector).replace(/[^a-z0-9]+/g, "_")}`;
+        const mMap = arbol.get(sector);
+        const munFolders = [];
+        let totalSec = 0;
+
+        for (const mun of Array.from(mMap.keys()).sort()) {
+          const pts = mMap.get(mun);
+          totalSec += pts.length;
+          const placemarks = pts.map((r) => {
+            const colorHex = (SECTOR_ESTILOS[r.sector] || SECTOR_ESTILOS.General).color_hex;
+            const coord = `${r.lat.toFixed(6)}, ${r.lon.toFixed(6)}`;
+            const dist = r.distancia_km !== null ? `${r.distancia_km} km` : "N/D";
+            const filas = [
+              ["Sector", r.sector],
+              ["Municipio", r.municipio],
+              ["Parroquia", r.parroquia || "Sin especificar"],
+              ["Comunidad", r.comunidad || "Sin especificar"],
+              ["Responsable", r.responsable || "Sin especificar"],
+              ["Teléfono", r.telefono || "Sin especificar"],
+              ["Coordenadas", coord],
+              ["Dist. centro", dist],
+              ["Validación", `${r.coincide_municipio} — ${r.diagnostico}`],
+            ].map(([k, v]) =>
+              `<tr><td style='padding:4px 8px;font-weight:bold;color:#cbd5e1;background:#1e293b;'>${xmlEscape(k)}</td>` +
+              `<td style='padding:4px 8px;color:#f8fafc;background:#0f172a;'>${xmlEscape(v)}</td></tr>`
+            ).join("");
+
+            const html = `<div style='font-family:Segoe UI,Arial,sans-serif;width:320px;background:#0f172a;color:#f8fafc;border:1px solid ${colorHex};border-radius:6px;overflow:hidden;'>` +
+              `<div style='background:${colorHex};color:#0f172a;padding:8px 10px;font-weight:bold;font-size:14px;'>${xmlEscape(r.nombre)}</div>` +
+              `<table style='width:100%;border-collapse:collapse;font-size:12px;'>${filas}</table></div>`;
+
+            return `      <Placemark>
+        <name>${xmlEscape(r.nombre)}</name>
+        <styleUrl>#${sid}</styleUrl>
+        <description><![CDATA[${html.replace(/\]\]>/g, "]]&gt;")}]]></description>
+        <Point><coordinates>${r.lon.toFixed(6)},${r.lat.toFixed(6)},0</coordinates></Point>
+      </Placemark>`;
+          }).join("\n");
+
+          munFolders.push(`    <Folder>
+      <name>${xmlEscape(mun)} (${pts.length})</name>
+${placemarks}
+    </Folder>`);
+        }
+
+        foldersXml.push(`  <Folder>
+    <name>${xmlEscape(sector)} (${totalSec})</name>
+${munFolders.join("\n")}
+  </Folder>`);
+      }
+
+      const kml = `<?xml version="1.0" encoding="UTF-8"?>
+<kml xmlns="http://www.opengis.net/kml/2.2">
+<Document>
+  <name>Estado Guárico — Infraestructura Verificada</name>
+  <description>Generado por Guárico GeoAudit (${verificados.length} puntos verificados).</description>
+${stylesXml}
+${foldersXml.join("\n")}
+</Document>
+</kml>`;
+
+      const zip = new JSZip();
+      zip.file("doc.kml", kml);
+      const blob = await zip.generateAsync({ type: "blob", compression: "DEFLATE" });
+      descargarBlob(blob, "guarico_verificado.kmz");
+    }
+
+    async function exportarExcelCliente(registros) {
+      if (typeof ExcelJS === "undefined") {
+        // Respaldo con SheetJS si ExcelJS no cargó
+        const rows = registros.map((r) => ({
+          SECTOR: r.sector,
+          NOMBRE_INSTITUCION: r.nombre,
+          MUNICIPIO: r.municipio,
+          PARROQUIA: r.parroquia,
+          COMUNIDAD: r.comunidad,
+          RESPONSABLE: r.responsable,
+          TELEFONO: r.telefono,
+          LAT_AUDITADA: r.lat,
+          LON_AUDITADA: r.lon,
+          DISTANCIA_KM: r.distancia_km,
+          COINCIDE_MUNICIPIO: r.coincide_municipio,
+          DIAGNOSTICO_COORDENADA: r.diagnostico,
+          ARCHIVO_ORIGEN: r.archivo_origen,
+        }));
+        const wb = XLSX.utils.book_new();
+        const ws = XLSX.utils.json_to_sheet(rows);
+        XLSX.utils.book_append_sheet(wb, ws, "Consolidado_Guarico");
+        XLSX.writeFile(wb, "guarico_consolidado_auditado.xlsx");
+        return;
+      }
+
+      const wb = new ExcelJS.Workbook();
+      wb.creator = "Radar Guárico";
+
+      // Hoja 1: Consolidado Maestro
+      const wsMaster = wb.addWorksheet("Consolidado_Guarico", {
+        views: [{ state: "frozen", ySplit: 1 }],
+      });
+      const headersMaster = [
+        "SECTOR", "NOMBRE_INSTITUCION", "MUNICIPIO", "PARROQUIA", "COMUNIDAD",
+        "RESPONSABLE", "TELEFONO", "LAT_AUDITADA", "LON_AUDITADA", "DISTANCIA_KM",
+        "COINCIDE_MUNICIPIO", "DIAGNOSTICO_COORDENADA", "ARCHIVO_ORIGEN", "HOJA",
+      ];
+      wsMaster.addRow(headersMaster);
+      for (const r of registros) {
+        wsMaster.addRow([
+          r.sector, r.nombre, r.municipio, r.parroquia, r.comunidad,
+          r.responsable, r.telefono, r.lat, r.lon, r.distancia_km,
+          r.coincide_municipio, r.diagnostico, r.archivo_origen, r.hoja,
+        ]);
+      }
+      estilizarHojaExcelJS(wsMaster, headersMaster.length, 11, 12);
+
+      // Hojas adicionales conservando columnas originales por archivo/hoja de origen
+      const grupos = new Map();
+      for (const r of registros) {
+        if (r.original_headers && r.original_row) {
+          const key = `${r.archivo_origen}__${r.hoja}`;
+          if (!grupos.has(key)) grupos.set(key, []);
+          grupos.get(key).push(r);
+        }
+      }
+
+      const nombresUsados = new Set(["Consolidado_Guarico"]);
+      for (const [, grp] of grupos) {
+        const baseName = `${grp[0].sector}_${grp[0].hoja}`.replace(/[*?:\\/\[\]]/g, "_").slice(0, 28);
+        let sheetTitle = baseName || "Hoja";
+        let i = 2;
+        while (nombresUsados.has(sheetTitle)) {
+          sheetTitle = `${baseName.slice(0, 25)}_${i++}`;
+        }
+        nombresUsados.add(sheetTitle);
+
+        const wsOrig = wb.addWorksheet(sheetTitle, { views: [{ state: "frozen", ySplit: 1 }] });
+        const origH = grp[0].original_headers;
+        const fullH = [...origH, "LAT_AUDITADA", "LON_AUDITADA", "COINCIDE_MUNICIPIO", "DIAGNOSTICO_COORDENADA"];
+        wsOrig.addRow(fullH);
+        for (const r of grp) {
+          wsOrig.addRow([...r.original_row, r.lat, r.lon, r.coincide_municipio, r.diagnostico]);
+        }
+        estilizarHojaExcelJS(wsOrig, fullH.length, origH.length + 3, origH.length + 4);
+      }
+
+      const buffer = await wb.xlsx.writeBuffer();
+      descargarBlob(
+        new Blob([buffer], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }),
+        "guarico_consolidado_auditado.xlsx"
+      );
+    }
+
+    function estilizarHojaExcelJS(ws, totalCols, colCoincide, colDiag) {
+      const headerRow = ws.getRow(1);
+      headerRow.height = 26;
+      headerRow.eachCell((cell, colNum) => {
+        const esAudit = colNum >= colCoincide - 2;
+        cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: esAudit ? "FF1E3A8A" : "FF0F172A" } };
+        cell.font = { name: "Calibri", size: 11, bold: true, color: { argb: "FFFFFFFF" } };
+        cell.alignment = { horizontal: "center", vertical: "center", wrapText: true };
+      });
+
+      const lastRow = ws.rowCount;
+      for (let r = 2; r <= lastRow; r++) {
+        const row = ws.getRow(r);
+        const val = row.getCell(colCoincide).value;
+        const esSi = val === "SÍ";
+        const bgArgb = esSi ? "FFDCFCE7" : "FFFEE2E2";
+        const fgArgb = esSi ? "FF166534" : "FF991B1B";
+
+        row.getCell(colCoincide).fill = { type: "pattern", pattern: "solid", fgColor: { argb: bgArgb } };
+        row.getCell(colCoincide).font = { bold: true, color: { argb: fgArgb } };
+        row.getCell(colCoincide).alignment = { horizontal: "center", vertical: "center" };
+
+        row.getCell(colDiag).fill = { type: "pattern", pattern: "solid", fgColor: { argb: bgArgb } };
+        row.getCell(colDiag).font = { color: { argb: fgArgb } };
+        row.getCell(colDiag).alignment = { horizontal: "left", vertical: "center", wrapText: true };
+      }
+
+      ws.autoFilter = {
+        from: { row: 1, column: 1 },
+        to: { row: Math.max(2, lastRow), column: totalCols },
+      };
+
+      for (let c = 1; c <= totalCols; c++) {
+        let maxLen = 14;
+        ws.getColumn(c).eachCell({ includeEmpty: false }, (cell) => {
+          const len = String(cell.value || "").length;
+          if (len + 3 > maxLen) maxLen = Math.min(len + 3, 46);
+        });
+        if (c === colDiag) maxLen = Math.max(maxLen, 46);
+        ws.getColumn(c).width = maxLen;
+      }
+    }
+
+    // =========================================================================
+    // 4. DATOS DE EJEMPLO (1 CLIC PARA PROBAR EL SISTEMA)
+    // =========================================================================
+    function generarDatosEjemplo() {
+      const muestra = [
+        { sector: "Aguas", nombre: "Planta Potabilizadora El Castrero", mun: "JUAN GERMAN ROSCIO", par: "San Juan de los Morros", com: "El Castrero", resp: "Carlos Pérez", tlf: "0414-5551101", lat: "9°55'52.8\"N", lon: "67°20'38.0\"O" },
+        { sector: "Aguas", nombre: "Pozo Profundo Valle Verde", mun: "san juan de los morros", par: "San Juan de los Morros", com: "Valle Verde", resp: "María Gómez", tlf: "0412-5552202", comb: "9,905400, -67,351200" },
+        { sector: "Aguas", nombre: "Estación de Bombeo Tamanaco", mun: "LEONARDO INFANTE", par: "Valle de la Pascua", com: "Tamanaco", resp: "Luis Rodríguez", tlf: "0424-5553303", comb: "Lat. 9,215300 / Long. 66,007200" },
+        { sector: "Aguas", nombre: "Pozo Error GPS (Valle de la Pascua en SJLM)", mun: "Infante", par: "Valle de la Pascua", com: "Centro", resp: "Ana Díaz", tlf: "0416-5554404", comb: "9.911700, -67.353600" },
+        { sector: "Educación", nombre: "Liceo Rómulo Gallegos", mun: "Roscio", par: "San Juan de los Morros", com: "Av. Bolívar", resp: "Prof. Carmen Ruiz", tlf: "0414-1112233", lat: "9.9085", lon: "-67.3578" },
+        { sector: "Educación", nombre: "U.E. José Félix Ribas", mun: "Tucupido", par: "Tucupido", com: "Centro", resp: "Prof. Juan Morales", tlf: "0412-2223344", lat: "9°16'55.0\"N", lon: "65°46'18.0\"O" },
+        { sector: "Educación", nombre: "Escuela Altagracia", mun: "Altagracia de Orituco", par: "Altagracia", com: "Paural", resp: "Prof. Rosa Vera", tlf: "0416-3334455", lat: "9,8603", lon: "66,3814" },
+        { sector: "Educación", nombre: "Plantel Fuera de Guárico", mun: "Zaraza", par: "Zaraza", com: "Unare", resp: "Prof. Luis Tovar", tlf: "0424-4445566", lat: "11.5000", lon: "-65.3247" },
+        { sector: "Alimentación", nombre: "Casa de Alimentación Calabozo Sur", mun: "Francisco de Miranda", par: "Calabozo", com: "Vicario III", resp: "Pedro Rojas", tlf: "0414-5555505", comb: "8°55'27.0\"N 67°25'45.0\"O" },
+        { sector: "Alimentación", nombre: "Base de Misiones Cabruta", mun: "Las Mercedes del Llano", par: "Cabruta", com: "Casco Central", resp: "Elena Lara", tlf: "0414-7778899", lat: "7,648100", lon: "66,246400" },
+        { sector: "Deportes", nombre: "Estadio Polideportivo Camaguán", mun: "Esteros de Camaguán", par: "Camaguán", com: "Centro", resp: "Miguel Ángel", tlf: "0414-9990011", comb: "8.1094, -67.6064" },
+        { sector: "Deportes", nombre: "Cancha Techada El Socorro", mun: "El Socorro", par: "El Socorro", com: "La Manga", resp: "Sofía Castillo", tlf: "0412-6667788", comb: "8°59'43.0\"N 65°44'30.8\"O" },
+        { sector: "Salud", nombre: "CDI Ortiz (Sin Coordenada)", mun: "Ortiz", par: "Ortiz", com: "La Esperanza", resp: "Dr. José Silva", tlf: "0412-5556606", comb: "PENDIENTE" },
+        { sector: "Salud", nombre: "Hospital El Sombrero", mun: "JULIAN MELLADO", par: "El Sombrero", com: "Banco Obrero", resp: "Dra. Raúl Méndez", tlf: "0424-8889900", lat: "9.3867", lon: "-67.0583" },
+        { sector: "Aguas", nombre: "Pozo Chaguaramas (UTM 19N)", mun: "Chaguaramas", par: "Chaguaramas", com: "Las Palmas", resp: "Ing. Luis Rivas", tlf: "0414-2221100", comb: "801400, 1033100 Zona 19N" },
+        { sector: "Energía", nombre: "Subestación Zaraza (Google Maps)", mun: "Pedro Zaraza", par: "Zaraza", com: "La Florida", resp: "Ing. Ana Mora", tlf: "0424-3339988", comb: "https://www.google.com/maps/@9.3497,-65.3247,16z" },
+      ];
+
+      return muestra.map((m, i) => {
+        const { nombre: munNorm, ref: munRef } = normalizarMunicipio(m.mun);
+        const { lat, lon, notas } = parsearParCoordenadas(m.comb, m.lat, m.lon, munRef);
+        const val = validarCoordenada(lat, lon, munRef, m.mun, notas);
+        return {
+          id: `ejemplo_${i}`,
+          archivo_origen: "Datos_Ejemplo_Guarico.xlsx",
+          hoja: m.sector,
+          fila: i + 2,
+          sector: m.sector,
+          nombre: m.nombre,
+          municipio: munNorm,
+          municipio_original: m.mun,
+          municipio_detectado: val.munDetectado,
+          parroquia: m.par,
+          comunidad: m.com,
+          responsable: m.resp,
+          telefono: m.tlf,
+          lat: lat !== null ? Number(lat.toFixed(6)) : null,
+          lon: lon !== null ? Number(lon.toFixed(6)) : null,
+          distancia_km: val.distKm,
+          coincide_municipio: val.coincide,
+          diagnostico: val.diagnostico,
+          original_headers: ["SECTOR", "NOMBRE", "MUNICIPIO", "PARROQUIA", "COMUNIDAD", "RESPONSABLE", "TELEFONO", "COORDENADA_ORIGINAL"],
+          original_row: [m.sector, m.nombre, munNorm, m.par, m.com, m.resp, m.tlf, m.comb || `${m.lat} / ${m.lon}`],
+        };
+      });
+    }
+
+    // =========================================================================
+    // 5. GLOBO 3D ESTILO GOOGLE EARTH (MAPLIBRE GL JS + TERRENO 3D + SKY)
+    // =========================================================================
+    const GUARICO_CENTER_LONLAT = [-66.45, 8.95];
+    const GUARICO_ZOOM = 7.4;
+    const STORAGE_KEY = "guarico_geoaudit_datos_v1";
+    const esServidor = window.location.protocol !== "file:";
+
+    let datosGlobales = construirPayloadDesdeRegistros([]);
+    let registrosFiltradosActuales = [];
+    let colorMode = "estado";
+    let agruparPuntos = true;
+    let mostrarRadios = false;
+    let mostrarZonas = false;
+    let vista3D = true;
+    let modoUbicarRegistroId = null;
+    let mapaListo = false;
+    let popupActual = null;
+    const registrosById = new Map();
+
+    const map = new maplibregl.Map({
+      container: "map",
+      center: GUARICO_CENTER_LONLAT,
+      zoom: GUARICO_ZOOM,
+      pitch: 28,
+      bearing: 0,
+      maxZoom: 20,
+      maxPitch: 85,
+      antialias: true,
+      style: {
+        version: 8,
+        projection: { type: "globe" },
+        sky: {
+          "sky-color": "#091426",
+          "sky-horizon-blend": 0.45,
+          "horizon-color": "#7dd3fc",
+          "horizon-fog-blend": 0.4,
+          "fog-color": "#1e3a5f",
+          "fog-ground-blend": 0.5,
+          "atmosphere-blend": ["interpolate", ["linear"], ["zoom"], 0, 1, 10, 0.85, 14, 0],
+        },
+        sources: {
+          "google-hibrido": {
+            type: "raster",
+            tiles: [
+              "https://mt0.google.com/vt/lyrs=y&x={x}&y={y}&z={z}",
+              "https://mt1.google.com/vt/lyrs=y&x={x}&y={y}&z={z}",
+              "https://mt2.google.com/vt/lyrs=y&x={x}&y={y}&z={z}",
+              "https://mt3.google.com/vt/lyrs=y&x={x}&y={y}&z={z}",
+            ],
+            tileSize: 256,
+            maxzoom: 20,
+            attribution: "Imágenes © Google",
+          },
+          "google-satelite": {
+            type: "raster",
+            tiles: [
+              "https://mt0.google.com/vt/lyrs=s&x={x}&y={y}&z={z}",
+              "https://mt1.google.com/vt/lyrs=s&x={x}&y={y}&z={z}",
+            ],
+            tileSize: 256,
+            maxzoom: 20,
+            attribution: "Imágenes © Google",
+          },
+          "esri-satelite": {
+            type: "raster",
+            tiles: ["https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"],
+            tileSize: 256,
+            maxzoom: 16,
+            attribution: "Imágenes © Esri, Maxar",
+          },
+          "osm-calles": {
+            type: "raster",
+            tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"],
+            tileSize: 256,
+            maxzoom: 19,
+            attribution: "© OpenStreetMap",
+          },
+          "terreno-dem": {
+            type: "raster-dem",
+            tiles: ["https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png"],
+            tileSize: 256,
+            maxzoom: 15,
+            encoding: "terrarium",
+          },
+        },
+        terrain: { source: "terreno-dem", exaggeration: 1.5 },
+        layers: [
+          { id: "base-hibrido", type: "raster", source: "google-hibrido", layout: { visibility: "visible" } },
+          { id: "base-satelite", type: "raster", source: "google-satelite", layout: { visibility: "none" } },
+          { id: "base-esri", type: "raster", source: "esri-satelite", layout: { visibility: "none" } },
+          { id: "base-calles", type: "raster", source: "osm-calles", layout: { visibility: "none" } },
+        ],
+      },
+    });
+
+    map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), "top-left");
+
+    // DOM
+    const elBadgeModo = document.getElementById("badgeModo");
+    const elSubtitulo = document.getElementById("subtituloEstado");
+    const elUploadZone = document.getElementById("uploadZone");
+    const elFileInput = document.getElementById("fileInput");
+    const elTotal = document.getElementById("cardTotal");
+    const elSi = document.getElementById("cardSi");
+    const elNo = document.getElementById("cardNo");
+    const elBtnKmz = document.getElementById("btnDescargarKmz");
+    const elBtnXlsx = document.getElementById("btnDescargarXlsx");
+    const elBtnJson = document.getElementById("btnDescargarJson");
+    const elChkExportarFiltrado = document.getElementById("chkExportarFiltrado");
+    const elBtnGuardar = document.getElementById("btnGuardarProgreso");
+    const elBtnGuardarArchivo = document.getElementById("btnGuardarArchivo");
+    const elEstadoGuardado = document.getElementById("estadoGuardado");
+    const elBuscar = document.getElementById("filtroBuscar");
+    const elSector = document.getElementById("filtroSector");
+    const elEstado = document.getElementById("filtroEstado");
+    const elMunicipio = document.getElementById("filtroMunicipio");
+    const elParroquia = document.getElementById("filtroParroquia");
+    const elLista = document.getElementById("listaRegistros");
+    const elContLista = document.getElementById("contadorLista");
+    const elContMapa = document.getElementById("contadorMapa");
+    const elLeyenda = document.getElementById("leyendaMapa");
+    const elPickBanner = document.getElementById("pickBanner");
+    const elPickTexto = document.getElementById("pickTexto");
+    const elMapDiv = document.getElementById("map");
+    const elHudLat = document.getElementById("hudLat");
+    const elHudLon = document.getElementById("hudLon");
+    const elHudAlt = document.getElementById("hudAlt");
+    const elHudPitch = document.getElementById("hudPitch");
+
+    // Poblar selector de los 15 municipios en el modal de edición
+    const elEditMunicipio = document.getElementById("editMunicipio");
+    MUNICIPIOS_GUARICO.forEach((m) => {
+      const opt = document.createElement("option");
+      opt.value = m.nombre;
+      opt.textContent = `${m.nombre} (${m.capital})`;
+      elEditMunicipio.appendChild(opt);
+    });
+
+    function cerrarPopupActivo() {
+      if (popupActual) {
+        popupActual.remove();
+        popupActual = null;
+      }
+    }
+
+    function abrirPopupRegistro(r) {
+      if (!r || r.lat === null || r.lon === null) return;
+      cerrarPopupActivo();
+      popupActual = new maplibregl.Popup({ maxWidth: "340px", closeOnClick: true })
+        .setLngLat([r.lon, r.lat])
+        .setHTML(crearPopupHtml(r))
+        .addTo(map);
+    }
+
+    function enfocarRegistro(r) {
+      if (!r || r.lat === null || r.lon === null) return;
+      map.flyTo({
+        center: [r.lon, r.lat],
+        zoom: 15.5,
+        pitch: vista3D ? 48 : 0,
+        duration: 900,
+      });
+      abrirPopupRegistro(r);
+    }
+
+    function actualizarHudCamara() {
+      const z = map.getZoom();
+      const altKm = 40075 / Math.pow(2, z + 1);
+      elHudAlt.textContent = altKm >= 1 ? `${altKm.toFixed(1)} km` : `${Math.round(altKm * 1000)} m`;
+      elHudPitch.textContent = `${Math.round(map.getPitch())}°`;
+    }
+
+    map.on("mousemove", (e) => {
+      elHudLat.textContent = `${e.lngLat.lat.toFixed(5)}°`;
+      elHudLon.textContent = `${e.lngLat.lng.toFixed(5)}°`;
+    });
+    map.on("move", actualizarHudCamara);
+
+    // Generador de íconos vectoriales nítidos por sector para el mapa 3D
+    function crearIconoSectorImageData(sector, fillColor, strokeColor) {
+      const size = 64;
+      const canvas = document.createElement("canvas");
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext("2d");
+
+      // Sombra suave
+      ctx.beginPath();
+      ctx.arc(32, 34, 24, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(0,0,0,0.45)";
+      ctx.fill();
+
+      // Círculo principal
+      ctx.beginPath();
+      ctx.arc(32, 32, 23, 0, Math.PI * 2);
+      ctx.fillStyle = fillColor;
+      ctx.fill();
+      ctx.lineWidth = strokeColor === "#ef4444" || strokeColor === "#fbbf24" ? 4.5 : 3;
+      ctx.strokeStyle = strokeColor;
+      ctx.stroke();
+
+      // Dibujar símbolo vectorial blanco en el centro
+      ctx.fillStyle = "#ffffff";
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 2.4;
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+
+      const s = normalizarClave(sector);
+      if (s.includes("agua") || s.includes("hidro")) {
+        // Gota de agua
+        ctx.beginPath();
+        ctx.moveTo(32, 17);
+        ctx.bezierCurveTo(22, 30, 21, 38, 25, 43);
+        ctx.arc(32, 38, 9, Math.PI * 0.78, Math.PI * 0.22, true);
+        ctx.bezierCurveTo(43, 38, 42, 30, 32, 17);
+        ctx.fill();
+      } else if (s.includes("comunicacion") || s.includes("medio") || s.includes("radio")) {
+        // Radio / Antena
+        ctx.strokeRect(21, 28, 22, 15);
+        ctx.beginPath();
+        ctx.moveTo(26, 28);
+        ctx.lineTo(36, 17);
+        ctx.moveTo(25, 35);
+        ctx.arc(28, 35, 3, 0, Math.PI * 2);
+        ctx.moveTo(35, 33);
+        ctx.lineTo(40, 33);
+        ctx.moveTo(35, 38);
+        ctx.lineTo(40, 38);
+        ctx.stroke();
+      } else if (s.includes("educacion") || s.includes("escuela")) {
+        // Cuaderno / Libro
+        ctx.strokeRect(22, 19, 20, 26);
+        ctx.beginPath();
+        ctx.moveTo(27, 19);
+        ctx.lineTo(27, 45);
+        ctx.moveTo(31, 26);
+        ctx.lineTo(38, 26);
+        ctx.moveTo(31, 32);
+        ctx.lineTo(38, 32);
+        ctx.stroke();
+      } else if (s.includes("alimentacion")) {
+        // Manzana / Alimentos
+        ctx.beginPath();
+        ctx.arc(29, 35, 8, Math.PI * 0.4, Math.PI * 1.65);
+        ctx.arc(35, 35, 8, Math.PI * 1.35, Math.PI * 0.6);
+        ctx.closePath();
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(32, 26);
+        ctx.quadraticCurveTo(34, 19, 39, 19);
+        ctx.stroke();
+      } else if (s.includes("gasolina") || s.includes("combustible")) {
+        // Surtidor de gasolina
+        ctx.strokeRect(22, 20, 15, 24);
+        ctx.fillRect(25, 23, 9, 7);
+        ctx.beginPath();
+        ctx.moveTo(37, 26);
+        ctx.lineTo(42, 26);
+        ctx.lineTo(42, 39);
+        ctx.arc(40, 39, 2, 0, Math.PI);
+        ctx.stroke();
+      } else if (s.includes("transporte")) {
+        // Autobús
+        ctx.strokeRect(21, 21, 22, 18);
+        ctx.beginPath();
+        ctx.moveTo(21, 31);
+        ctx.lineTo(43, 31);
+        ctx.moveTo(32, 21);
+        ctx.lineTo(32, 31);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(26, 42, 2.5, 0, Math.PI * 2);
+        ctx.arc(38, 42, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (s.includes("deporte")) {
+        // Balón deportivo
+        ctx.beginPath();
+        ctx.arc(32, 32, 12, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(32, 32, 4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(32, 20); ctx.lineTo(32, 28);
+        ctx.moveTo(21, 29); ctx.lineTo(28, 31);
+        ctx.moveTo(43, 29); ctx.lineTo(36, 31);
+        ctx.moveTo(25, 42); ctx.lineTo(30, 35);
+        ctx.moveTo(39, 42); ctx.lineTo(34, 35);
+        ctx.stroke();
+      } else if (s.includes("salud")) {
+        // Cruz médica
+        ctx.fillRect(29, 20, 6, 24);
+        ctx.fillRect(20, 29, 24, 6);
+      } else if (s.includes("energia")) {
+        // Rayo
+        ctx.beginPath();
+        ctx.moveTo(35, 17);
+        ctx.lineTo(23, 34);
+        ctx.lineTo(31, 34);
+        ctx.lineTo(29, 47);
+        ctx.lineTo(41, 30);
+        ctx.lineTo(33, 30);
+        ctx.closePath();
+        ctx.fill();
+      } else if (s.includes("seguridad")) {
+        // Escudo
+        ctx.beginPath();
+        ctx.moveTo(32, 18);
+        ctx.lineTo(43, 23);
+        ctx.lineTo(41, 36);
+        ctx.lineTo(32, 46);
+        ctx.lineTo(23, 36);
+        ctx.lineTo(21, 23);
+        ctx.closePath();
+        ctx.stroke();
+      } else {
+        // Institución / Edificio
+        ctx.beginPath();
+        ctx.moveTo(20, 26); ctx.lineTo(32, 18); ctx.lineTo(44, 26);
+        ctx.moveTo(22, 43); ctx.lineTo(42, 43);
+        ctx.moveTo(25, 27); ctx.lineTo(25, 42);
+        ctx.moveTo(32, 27); ctx.lineTo(32, 42);
+        ctx.moveTo(39, 27); ctx.lineTo(39, 42);
+        ctx.stroke();
+      }
+
+      return ctx.getImageData(0, 0, size, size);
+    }
+
+    map.on("styleimagemissing", (e) => {
+      const id = e.id;
+      if (!id || !id.startsWith("pin|")) return;
+      const [, sector, fillHex, strokeHex] = id.split("|");
+      if (!map.hasImage(id)) {
+        map.addImage(id, crearIconoSectorImageData(sector, fillHex, strokeHex), { pixelRatio: 2 });
+      }
+    });
+
+    map.on("load", () => {
+      mapaListo = true;
+      actualizarHudCamara();
+
+      map.addSource("zonas-guarico", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+      map.addLayer({
+        id: "zonas-fill",
+        type: "fill",
+        source: "zonas-guarico",
+        layout: { visibility: "none" },
+        paint: { "fill-color": ["get", "color"], "fill-opacity": 0.14 },
+      });
+      map.addLayer({
+        id: "zonas-line",
+        type: "line",
+        source: "zonas-guarico",
+        layout: { visibility: "none" },
+        paint: { "line-color": ["get", "color"], "line-width": 1.3, "line-opacity": 0.65 },
+      });
+
+      map.addSource("radios-guarico", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+      map.addLayer({
+        id: "radios-fill",
+        type: "fill",
+        source: "radios-guarico",
+        layout: { visibility: "none" },
+        filter: ["==", ["geometry-type"], "Polygon"],
+        paint: { "fill-color": "#38bdf8", "fill-opacity": 0.05 },
+      });
+      map.addLayer({
+        id: "radios-line",
+        type: "line",
+        source: "radios-guarico",
+        layout: { visibility: "none" },
+        filter: ["==", ["geometry-type"], "Polygon"],
+        paint: { "line-color": "#38bdf8", "line-width": 1.2, "line-dasharray": [3, 3] },
+      });
+      map.addLayer({
+        id: "radios-centros",
+        type: "circle",
+        source: "radios-guarico",
+        layout: { visibility: "none" },
+        filter: ["==", ["geometry-type"], "Point"],
+        paint: { "circle-radius": 4, "circle-color": "#38bdf8", "circle-stroke-width": 1, "circle-stroke-color": "#0ea5e9" },
+      });
+
+      map.addSource("puntos-cluster", {
+        type: "geojson",
+        data: { type: "FeatureCollection", features: [] },
+        cluster: true,
+        clusterMaxZoom: 14,
+        clusterRadius: 42,
+      });
+
+      map.addLayer({
+        id: "clusters",
+        type: "circle",
+        source: "puntos-cluster",
+        filter: ["has", "point_count"],
+        paint: {
+          "circle-color": ["step", ["get", "point_count"], "#0ea5e9", 25, "#f59e0b", 100, "#ef4444"],
+          "circle-radius": ["step", ["get", "point_count"], 16, 25, 21, 100, 26],
+          "circle-stroke-width": 2,
+          "circle-stroke-color": "#ffffff",
+        },
+      });
+
+      map.addLayer({
+        id: "cluster-count",
+        type: "symbol",
+        source: "puntos-cluster",
+        filter: ["has", "point_count"],
+        layout: {
+          "text-field": ["get", "point_count_abbreviated"],
+          "text-size": 12,
+          "text-font": ["Open Sans Bold", "Arial Unicode MS Bold"],
+        },
+        paint: { "text-color": "#ffffff" },
+      });
+
+      map.addLayer({
+        id: "unclustered-point",
+        type: "symbol",
+        source: "puntos-cluster",
+        filter: ["!", ["has", "point_count"]],
+        layout: {
+          "icon-image": ["get", "iconName"],
+          "icon-size": 0.62,
+          "icon-allow-overlap": true,
+          "icon-ignore-placement": true,
+        },
+      });
+
+      map.addSource("puntos-raw", {
+        type: "geojson",
+        data: { type: "FeatureCollection", features: [] },
+      });
+
+      map.addLayer({
+        id: "raw-point",
+        type: "symbol",
+        source: "puntos-raw",
+        layout: {
+          visibility: "none",
+          "icon-image": ["get", "iconName"],
+          "icon-size": 0.62,
+          "icon-allow-overlap": true,
+          "icon-ignore-placement": true,
+        },
+      });
+
+      // Eventos interactivos sobre puntos y clústeres
+      map.on("click", "clusters", async (e) => {
+        if (modoUbicarRegistroId) return;
+        const features = map.queryRenderedFeatures(e.point, { layers: ["clusters"] });
+        if (!features.length) return;
+        const clusterId = features[0].properties.cluster_id;
+        try {
+          const zoom = await map.getSource("puntos-cluster").getClusterExpansionZoom(clusterId);
+          map.easeTo({ center: features[0].geometry.coordinates, zoom: Math.min(zoom, 17) });
+        } catch (_) {}
+      });
+
+      const handlePointClick = (e) => {
+        if (modoUbicarRegistroId) return;
+        const f = e.features && e.features[0];
+        if (!f) return;
+        const reg = registrosById.get(f.properties.id);
+        if (reg) abrirPopupRegistro(reg);
+      };
+
+      map.on("click", "unclustered-point", handlePointClick);
+      map.on("click", "raw-point", handlePointClick);
+
+      map.on("click", "zonas-fill", (e) => {
+        if (modoUbicarRegistroId || !mostrarZonas) return;
+        const f = e.features && e.features[0];
+        if (!f) return;
+        elMunicipio.value = f.properties.mun;
+        actualizarOpcionesParroquia();
+        aplicarFiltros();
+      });
+
+      ["clusters", "unclustered-point", "raw-point"].forEach((lyr) => {
+        map.on("mouseenter", lyr, () => { if (!modoUbicarRegistroId) map.getCanvas().style.cursor = "pointer"; });
+        map.on("mouseleave", lyr, () => { if (!modoUbicarRegistroId) map.getCanvas().style.cursor = ""; });
+      });
+
+      dibujarRadiosMunicipios(datosGlobales.municipios_referencia || []);
+      aplicarFiltros();
+    });
+
+    function setCapaBase(tipo) {
+      if (!mapaListo) return;
+      const mapaCapas = {
+        hibrido: "base-hibrido",
+        satelite: "base-satelite",
+        esri: "base-esri",
+        calles: "base-calles",
+      };
+      Object.values(mapaCapas).forEach((lyrId) => map.setLayoutProperty(lyrId, "visibility", "none"));
+      map.setLayoutProperty(mapaCapas[tipo] || "base-hibrido", "visibility", "visible");
+    }
+
+    document.getElementById("selectCapaMapa").addEventListener("change", (e) => setCapaBase(e.target.value));
+
+    const elBtnToggleSidebar = document.getElementById("btnToggleSidebar");
+    elBtnToggleSidebar.addEventListener("click", () => {
+      const collapsed = elAppLayout.classList.toggle("collapsed");
+      elBtnToggleSidebar.textContent = collapsed ? "☰ Radar Guárico" : "◀ Ocultar panel";
+      setTimeout(() => map.resize(), 220);
+    });
+
+    const elBtnToggleAdv = document.getElementById("btnToggleAdv");
+    const elAdvFilters = document.getElementById("advFilters");
+    elBtnToggleAdv.addEventListener("click", () => {
+      const open = elAdvFilters.classList.toggle("open");
+      elBtnToggleAdv.textContent = open ? "Filtros avanzados ▴" : "Filtros avanzados ▾";
+    });
+
+    const elMoreDropdown = document.getElementById("moreDropdown");
+    document.getElementById("btnMasMapa").addEventListener("click", (e) => {
+      e.stopPropagation();
+      elMoreDropdown.classList.toggle("open");
+    });
+    document.addEventListener("click", (e) => {
+      if (!elMoreDropdown.contains(e.target) && e.target.id !== "btnMasMapa") {
+        elMoreDropdown.classList.remove("open");
+      }
+    });
+
+    document.getElementById("btnCentrar").addEventListener("click", () => {
+      map.flyTo({ center: GUARICO_CENTER_LONLAT, zoom: GUARICO_ZOOM, pitch: vista3D ? 28 : 0, bearing: 0, duration: 900 });
+    });
+
+    document.getElementById("btnGlobo").addEventListener("click", () => {
+      map.flyTo({ center: GUARICO_CENTER_LONLAT, zoom: 2.1, pitch: 15, bearing: 0, duration: 1200 });
+    });
+
+    document.getElementById("btn3D").addEventListener("click", (e) => {
+      vista3D = !vista3D;
+      e.currentTarget.classList.toggle("active", vista3D);
+      if (vista3D) {
+        map.setTerrain({ source: "terreno-dem", exaggeration: 1.5 });
+        map.easeTo({ pitch: 48, duration: 700 });
+      } else {
+        map.setTerrain(null);
+        map.easeTo({ pitch: 0, bearing: 0, duration: 700 });
+      }
+    });
+
+    document.getElementById("btnRadios").addEventListener("click", (e) => {
+      mostrarRadios = !mostrarRadios;
+      e.currentTarget.classList.toggle("active", mostrarRadios);
+      if (!mapaListo) return;
+      const vis = mostrarRadios ? "visible" : "none";
+      ["radios-fill", "radios-line", "radios-centros"].forEach((l) => map.setLayoutProperty(l, "visibility", vis));
+    });
+
+    document.getElementById("btnZonas").addEventListener("click", (e) => {
+      mostrarZonas = !mostrarZonas;
+      e.currentTarget.classList.toggle("active", mostrarZonas);
+      if (!mapaListo) return;
+      if (mostrarZonas) dibujarZonasMunicipios();
+      const vis = mostrarZonas ? "visible" : "none";
+      ["zonas-fill", "zonas-line"].forEach((l) => map.setLayoutProperty(l, "visibility", vis));
+    });
+
+    document.getElementById("btnCluster").addEventListener("click", (e) => {
+      agruparPuntos = !agruparPuntos;
+      e.currentTarget.classList.toggle("active", agruparPuntos);
+      if (!mapaListo) return;
+      map.setLayoutProperty("clusters", "visibility", agruparPuntos ? "visible" : "none");
+      map.setLayoutProperty("cluster-count", "visibility", agruparPuntos ? "visible" : "none");
+      map.setLayoutProperty("unclustered-point", "visibility", agruparPuntos ? "visible" : "none");
+      map.setLayoutProperty("raw-point", "visibility", agruparPuntos ? "none" : "visible");
+    });
+
+    // Zonas territoriales aproximadas por Voronoi de parroquias recortadas al perímetro de Guárico
+    const GUARICO_BORDE = [
+      { x: -67.75, y: 10.02 }, { x: -67.15, y: 10.08 }, { x: -66.35, y: 10.10 },
+      { x: -65.70, y: 10.06 }, { x: -65.10, y: 9.65 }, { x: -65.02, y: 8.95 },
+      { x: -65.25, y: 8.35 }, { x: -65.72, y: 7.75 }, { x: -66.25, y: 7.60 },
+      { x: -66.95, y: 7.82 }, { x: -67.65, y: 7.86 }, { x: -67.95, y: 8.35 },
+      { x: -67.92, y: 9.05 }, { x: -67.78, y: 9.65 },
+    ];
+
+    function recortarSemiplano(poly, ax, ay, bx, by) {
+      if (!poly.length) return [];
+      const mx = (ax + bx) / 2;
+      const my = (ay + by) / 2;
+      const dx = ax - bx;
+      const dy = ay - by;
+      const inside = (p) => (p.x - mx) * dx + (p.y - my) * dy >= 0;
+      const intersect = (p1, p2) => {
+        const d1 = (p1.x - mx) * dx + (p1.y - my) * dy;
+        const d2 = (p2.x - mx) * dx + (p2.y - my) * dy;
+        const denom = d1 - d2;
+        if (Math.abs(denom) < 1e-12) return p1;
+        const t = d1 / denom;
+        return { x: p1.x + t * (p2.x - p1.x), y: p1.y + t * (p2.y - p1.y) };
+      };
+
+      const out = [];
+      for (let i = 0; i < poly.length; i++) {
+        const curr = poly[i];
+        const prev = poly[(i + poly.length - 1) % poly.length];
+        const currIn = inside(curr);
+        const prevIn = inside(prev);
+        if (currIn) {
+          if (!prevIn) out.push(intersect(prev, curr));
+          out.push(curr);
+        } else if (prevIn) {
+          out.push(intersect(prev, curr));
+        }
+      }
+      return out;
+    }
+
+    function dibujarZonasMunicipios() {
+      if (!mapaListo || !map.getSource("zonas-guarico")) return;
+      const colores = [
+        "#38bdf8", "#22c55e", "#f59e0b", "#ec4899", "#8b5cf6",
+        "#14b8a6", "#f97316", "#eab308", "#06b6d4", "#84cc16",
+        "#a855f7", "#10b981", "#3b82f6", "#f43f5e", "#6366f1",
+      ];
+      const todasAnclas = [];
+      MUNICIPIOS_GUARICO.forEach((m, idx) => {
+        m.anclas.forEach((a) => {
+          todasAnclas.push({ mun: m.nombre, capital: m.capital, x: a.lon, y: a.lat, color: colores[idx % colores.length] });
+        });
+      });
+
+      const features = [];
+      for (let i = 0; i < todasAnclas.length; i++) {
+        const a = todasAnclas[i];
+        let poly = GUARICO_BORDE.slice();
+        for (let j = 0; j < todasAnclas.length; j++) {
+          if (i === j) continue;
+          poly = recortarSemiplano(poly, a.x, a.y, todasAnclas[j].x, todasAnclas[j].y);
+          if (poly.length < 3) break;
+        }
+        if (poly.length >= 3) {
+          const ring = poly.map((p) => [p.x, p.y]);
+          ring.push(ring[0]);
+          features.push({
+            type: "Feature",
+            properties: { mun: a.mun, capital: a.capital, color: a.color },
+            geometry: { type: "Polygon", coordinates: [ring] },
+          });
+        }
+      }
+      map.getSource("zonas-guarico").setData({ type: "FeatureCollection", features });
+    }
+
+    function crearCirculoGeoJSON(lat, lon, radioKm, pasos = 48) {
+      const coords = [];
+      const distRad = radioKm / 6371.0088;
+      const latR = (lat * Math.PI) / 180;
+      const lonR = (lon * Math.PI) / 180;
+      for (let i = 0; i <= pasos; i++) {
+        const brng = (2 * Math.PI * i) / pasos;
+        const pLat = Math.asin(Math.sin(latR) * Math.cos(distRad) + Math.cos(latR) * Math.sin(distRad) * Math.cos(brng));
+        const pLon = lonR + Math.atan2(Math.sin(brng) * Math.sin(distRad) * Math.cos(latR), Math.cos(distRad) - Math.sin(latR) * Math.sin(pLat));
+        coords.push([(pLon * 180) / Math.PI, (pLat * 180) / Math.PI]);
+      }
+      return coords;
+    }
+
+    function dibujarRadiosMunicipios(muns) {
+      if (!mapaListo || !map.getSource("radios-guarico")) return;
+      const features = [];
+      for (const m of muns || []) {
+        features.push({
+          type: "Feature",
+          properties: { nombre: m.nombre, capital: m.capital },
+          geometry: { type: "Polygon", coordinates: [crearCirculoGeoJSON(m.lat, m.lon, m.radio_km)] },
+        });
+        features.push({
+          type: "Feature",
+          properties: { nombre: m.nombre, capital: m.capital },
+          geometry: { type: "Point", coordinates: [m.lon, m.lat] },
+        });
+      }
+      map.getSource("radios-guarico").setData({ type: "FeatureCollection", features });
+    }
+
+    document.getElementById("modeEstado").addEventListener("click", () => {
+      colorMode = "estado";
+      document.getElementById("modeEstado").classList.add("active");
+      document.getElementById("modeSector").classList.remove("active");
+      aplicarFiltros();
+    });
+
+    document.getElementById("modeSector").addEventListener("click", () => {
+      colorMode = "sector";
+      document.getElementById("modeSector").classList.add("active");
+      document.getElementById("modeEstado").classList.remove("active");
+      aplicarFiltros();
+    });
+
+    document.getElementById("btnLimpiarFiltros").addEventListener("click", () => {
+      elBuscar.value = "";
+      elSector.value = "";
+      elEstado.value = "";
+      elMunicipio.value = "";
+      actualizarOpcionesParroquia();
+      elParroquia.value = "";
+      aplicarFiltros();
+    });
+
+    function poblarSelect(selectEl, valores, etiquetaTodos) {
+      const prev = selectEl.value;
+      selectEl.innerHTML = `<option value="">${etiquetaTodos}</option>`;
+      for (const v of valores) {
+        const opt = document.createElement("option");
+        opt.value = v;
+        opt.textContent = v;
+        selectEl.appendChild(opt);
+      }
+      if (valores.includes(prev)) selectEl.value = prev;
+    }
+
+    function actualizarOpcionesParroquia() {
+      const mun = elMunicipio.value;
+      const parroquias = Array.from(
+        new Set(
+          datosGlobales.registros
+            .filter((r) => !mun || r.municipio === mun)
+            .map((r) => r.parroquia)
+            .filter(Boolean)
+        )
+      ).sort((a, b) => a.localeCompare(b, "es"));
+      poblarSelect(elParroquia, parroquias, "Todas las parroquias");
+    }
+
+    function actualizarLeyenda() {
+      if (colorMode === "estado") {
+        elLeyenda.innerHTML = `
+          <div class="legend-title">Validación Espacial</div>
+          <div class="legend-row"><span class="legend-dot" style="background:#22c55e;"></span><span>Coincide (SÍ)</span></div>
+          <div class="legend-row"><span class="legend-dot" style="background:#ef4444;"></span><span>Error / Fuera de rango (NO)</span></div>
+        `;
+      } else {
+        const estilos = datosGlobales.estilos_sectores || {};
+        const rows = Object.entries(estilos).map(([sec, hex]) =>
+          `<div class="legend-row"><span class="legend-dot" style="background:${hex};"></span><span>${xmlEscape(sec)}</span></div>`
+        ).join("");
+        elLeyenda.innerHTML = `<div class="legend-title">Sectores (borde rojo = NO)</div>${rows || '<div style="color:#94a3b8;">Sin datos</div>'}`;
+      }
+    }
+
+    function crearPopupHtml(r) {
+      const esSi = r.coincide_municipio === "SÍ";
+      const coord = r.lat !== null && r.lon !== null ? `${r.lat.toFixed(6)}, ${r.lon.toFixed(6)}` : "N/D";
+      const dist = r.distancia_km !== null && r.distancia_km !== undefined ? `${r.distancia_km} km` : "N/D";
+      const dupHtml = r.es_duplicado
+        ? `<div class="popup-diag" style="background:rgba(245,158,11,0.14);color:#fcd34d;border:1px solid rgba(245,158,11,0.4);"><strong>⚠️ POSIBLE DUPLICADO:</strong> ${xmlEscape(r.duplicado_info)}</div>`
+        : "";
+      const modHtml = r.modificado_por
+        ? `<div class="popup-k">Editado por:</div><div class="popup-v">${xmlEscape(r.modificado_por)}</div>`
+        : "";
+      return `
+        <div class="popup-card">
+          <div class="popup-title">${xmlEscape(r.nombre)}</div>
+          <div class="popup-grid">
+            <div class="popup-k">Sector:</div><div class="popup-v">${xmlEscape(r.sector)}</div>
+            <div class="popup-k">Municipio:</div><div class="popup-v">${xmlEscape(r.municipio)}</div>
+            <div class="popup-k">Parroquia:</div><div class="popup-v">${xmlEscape(r.parroquia)}</div>
+            <div class="popup-k">Comunidad:</div><div class="popup-v">${xmlEscape(r.comunidad || "Sin especificar")}</div>
+            <div class="popup-k">Responsable:</div><div class="popup-v">${xmlEscape(r.responsable || "Sin especificar")}</div>
+            <div class="popup-k">Teléfono:</div><div class="popup-v">${xmlEscape(r.telefono || "Sin especificar")}</div>
+            <div class="popup-k">Coordenadas:</div><div class="popup-v">${coord}</div>
+            <div class="popup-k">Dist. centro:</div><div class="popup-v">${dist}</div>
+            ${modHtml}
+          </div>
+          <div class="popup-diag ${esSi ? "si" : "no"}">
+            <strong>${esSi ? "✅ SÍ COINCIDE" : "⚠️ NO COINCIDE"}:</strong> ${xmlEscape(r.diagnostico)}
+          </div>
+          ${dupHtml}
+          <div class="popup-actions">
+            <button type="button" class="btn-fix-coord pick" onclick="window.iniciarModoUbicar('${xmlEscape(r.id)}')">
+              📍 En mapa
+            </button>
+            <button type="button" class="btn-fix-coord" onclick="window.abrirModalEditar('${xmlEscape(r.id)}')">
+              ✏️ Editar
+            </button>
+          </div>
+        </div>`;
+    }
+
+    function activarPestana(paneId) {
+      document.querySelectorAll(".stab-btn").forEach((b) => {
+        b.classList.toggle("active", b.getAttribute("data-tab") === paneId);
+      });
+      document.querySelectorAll(".tab-pane").forEach((p) => {
+        p.classList.toggle("active", p.id === paneId);
+      });
+    }
+
+    document.querySelectorAll(".stab-btn").forEach((btn) => {
+      btn.addEventListener("click", () => activarPestana(btn.getAttribute("data-tab")));
+    });
+
+    function actualizarEtiquetasExportacion() {
+      const soloFilt = elChkExportarFiltrado.checked;
+      const n = soloFilt ? registrosFiltradosActuales.length : (datosGlobales.registros || []).length;
+      elBtnKmz.textContent = soloFilt ? `🌍 Descargar .KMZ (${n} filtrados)` : "🌍 Descargar .KMZ (Google Earth)";
+      elBtnXlsx.textContent = soloFilt ? `📊 Excel Auditado (${n} filtrados)` : "📊 Descargar Excel Auditado (.XLSX)";
+      elBtnJson.textContent = soloFilt ? `📄 Consolidado .JSON (${n})` : "📄 Descargar Consolidado (.JSON)";
+    }
+
+    function aplicarFiltros() {
+      const q = elBuscar.value.trim().toLowerCase();
+      const fSec = elSector.value;
+      const fEst = elEstado.value;
+      const fMun = elMunicipio.value;
+      const fPar = elParroquia.value;
+
+      const filtrados = datosGlobales.registros.filter((r) => {
+        if (fSec && r.sector !== fSec) return false;
+        if (fEst === "DUP") {
+          if (!r.es_duplicado) return false;
+        } else if (fEst && r.coincide_municipio !== fEst) {
+          return false;
+        }
+        if (fMun && r.municipio !== fMun) return false;
+        if (fPar && r.parroquia !== fPar) return false;
+        if (q) {
+          const texto = `${r.nombre} ${r.comunidad} ${r.responsable} ${r.municipio} ${r.parroquia}`.toLowerCase();
+          if (!texto.includes(q)) return false;
+        }
+        return true;
+      });
+
+      registrosFiltradosActuales = filtrados;
+      actualizarEtiquetasExportacion();
+
+      const total = filtrados.length;
+      const siCount = filtrados.filter((r) => r.coincide_municipio === "SÍ").length;
+      elTotal.textContent = total;
+      elSi.textContent = siCount;
+      elNo.textContent = total - siCount;
+
+      registrosById.clear();
+      let enMapa = 0;
+      const estilos = datosGlobales.estilos_sectores || {};
+      const features = [];
+      for (const r of filtrados) {
+        registrosById.set(r.id, r);
+        if (r.lat !== null && r.lon !== null && Math.abs(r.lat) <= 90 && Math.abs(r.lon) <= 180) {
+          enMapa++;
+          const esSi = r.coincide_municipio === "SÍ";
+          const fillColor = colorMode === "estado" ? (esSi ? "#16a34a" : "#dc2626") : (estilos[r.sector] || "#38bdf8");
+          const strokeColor = colorMode === "sector" && !esSi ? "#ef4444" : (r.es_duplicado ? "#fbbf24" : "#ffffff");
+          const iconName = `pin|${r.sector}|${fillColor}|${strokeColor}`;
+          features.push({
+            type: "Feature",
+            properties: {
+              id: r.id,
+              iconName,
+            },
+            geometry: { type: "Point", coordinates: [r.lon, r.lat] },
+          });
+        }
+      }
+
+      if (mapaListo && map.getSource("puntos-cluster") && map.getSource("puntos-raw")) {
+        const fc = { type: "FeatureCollection", features };
+        map.getSource("puntos-cluster").setData(fc);
+        map.getSource("puntos-raw").setData(fc);
+      }
+
+      elContLista.textContent = `${total} registro(s) encontrado(s)`;
+      elContMapa.textContent = `${enMapa} en el mapa`;
+      actualizarLeyenda();
+
+      if (!filtrados.length) {
+        elLista.innerHTML = datosGlobales.registros.length
+          ? `<div class="empty-state">No hay registros que coincidan con estos filtros.</div>`
+          : `<div class="empty-state">Aún no has cargado archivos.<br><br>Ve a la pestaña <strong>📂 Datos</strong> para subir tus Excel (<code>.xlsx</code>) o cargar un ejemplo.</div>`;
+        return;
+      }
+
+      elLista.innerHTML = filtrados.slice(0, 300).map((r) => {
+        const esSi = r.coincide_municipio === "SÍ";
+        const emoji = (SECTOR_ESTILOS[r.sector] && SECTOR_ESTILOS[r.sector].emoji) || "📌";
+        const sinCoord = r.lat === null || r.lon === null ? "<span>• ⚠️ Sin coord.</span>" : "";
+        const dupBadge = r.es_duplicado ? `<span class="badge-dup" title="${xmlEscape(r.duplicado_info)}">DUP</span>` : "";
+        return `
+          <div class="record-item ${esSi ? "si" : "no"}" data-id="${xmlEscape(r.id)}">
+            <div class="rec-top">
+              <div class="rec-name">${xmlEscape(r.nombre)}${dupBadge}</div>
+              <span class="badge ${esSi ? "badge-si" : "badge-no"}">${esSi ? "SÍ" : "NO"}</span>
+            </div>
+            <div class="rec-meta">
+              <span>${emoji} ${xmlEscape(r.sector)}</span><span>•</span><span>🏛️ ${xmlEscape(r.municipio)}</span>${sinCoord}
+            </div>
+          </div>`;
+      }).join("");
+
+      elLista.querySelectorAll(".record-item").forEach((el) => {
+        el.addEventListener("click", () => {
+          const r = registrosById.get(el.getAttribute("data-id"));
+          if (r && r.lat !== null && r.lon !== null) {
+            enfocarRegistro(r);
+          }
+        });
+      });
+    }
+
+    // =========================================================================
+    // 5B. GUARDADO PERSISTENTE (IndexedDB + localStorage + Servidor)
+    // =========================================================================
+    let hayCambiosSinGuardar = false;
+
+    function abrirDB() {
+      return new Promise((resolve, reject) => {
+        if (!window.indexedDB) return reject(new Error("Sin IndexedDB"));
+        const req = indexedDB.open("GuaricoGeoAuditDB", 1);
+        req.onupgradeneeded = () => {
+          if (!req.result.objectStoreNames.contains("estado")) {
+            req.result.createObjectStore("estado");
+          }
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    async function guardarEnNavegador(payload) {
+      try {
+        const db = await abrirDB();
+        await new Promise((resolve, reject) => {
+          const tx = db.transaction("estado", "readwrite");
+          tx.objectStore("estado").put(payload, "sesion_actual");
+          tx.oncomplete = resolve;
+          tx.onerror = () => reject(tx.error);
+        });
+      } catch (_) {}
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+      } catch (_) {}
+    }
+
+    async function leerDeNavegador() {
+      try {
+        const db = await abrirDB();
+        const data = await new Promise((resolve, reject) => {
+          const tx = db.transaction("estado", "readonly");
+          const req = tx.objectStore("estado").get("sesion_actual");
+          req.onsuccess = () => resolve(req.result || null);
+          req.onerror = () => reject(req.error);
+        });
+        if (data) return data;
+      } catch (_) {}
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        return raw ? JSON.parse(raw) : null;
+      } catch (_) {
+        return null;
+      }
+    }
+
+    async function borrarDeNavegador() {
+      try {
+        const db = await abrirDB();
+        await new Promise((resolve) => {
+          const tx = db.transaction("estado", "readwrite");
+          tx.objectStore("estado").delete("sesion_actual");
+          tx.oncomplete = resolve;
+          tx.onerror = resolve;
+        });
+      } catch (_) {}
+      try { localStorage.removeItem(STORAGE_KEY); } catch (_) {}
+    }
+
+    function actualizarEstadoGuardado(estado, mensaje) {
+      const elDotDirty = document.getElementById("tabDotDirty");
+      elEstadoGuardado.classList.remove("saved", "dirty");
+      if (estado === "saved") {
+        hayCambiosSinGuardar = false;
+        if (elDotDirty) elDotDirty.classList.remove("visible");
+        elEstadoGuardado.classList.add("saved");
+        elBtnGuardar.textContent = "✅ Guardado";
+        setTimeout(() => { elBtnGuardar.textContent = "💾 Guardar lo que llevo"; }, 2200);
+      } else if (estado === "dirty") {
+        hayCambiosSinGuardar = true;
+        if (elDotDirty) elDotDirty.classList.add("visible");
+        elEstadoGuardado.classList.add("dirty");
+        elBtnGuardar.textContent = "💾 Guardar lo que llevo *";
+      } else {
+        hayCambiosSinGuardar = false;
+        if (elDotDirty) elDotDirty.classList.remove("visible");
+        elBtnGuardar.textContent = "💾 Guardar lo que llevo";
+      }
+      elEstadoGuardado.textContent = mensaje;
+    }
+
+    async function guardarProgresoActual() {
+      if (!datosGlobales.registros || !datosGlobales.registros.length) return;
+      elBtnGuardar.disabled = true;
+      elBtnGuardar.textContent = "⏳ Guardando...";
+
+      const hora = new Date().toLocaleTimeString("es-VE", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+      datosGlobales.guardado_en = new Date().toLocaleString("es-VE");
+
+      await guardarEnNavegador(datosGlobales);
+
+      if (esServidor) {
+        try {
+          await fetch("/api/guardar", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ registros: datosGlobales.registros }),
+          });
+        } catch (_) {}
+      }
+
+      elBtnGuardar.disabled = false;
+      actualizarEstadoGuardado(
+        "saved",
+        `✅ Guardado lo que llevas (${datosGlobales.registros.length} reg. • ${hora})`
+      );
+    }
+
+    function cancelarModoUbicar() {
+      modoUbicarRegistroId = null;
+      elMapDiv.classList.remove("pick-mode");
+      elPickBanner.classList.remove("visible");
+    }
+
+    document.getElementById("btnCancelarPick").addEventListener("click", cancelarModoUbicar);
+
+    map.on("click", (e) => {
+      if (!modoUbicarRegistroId) return;
+      const id = modoUbicarRegistroId;
+      cancelarModoUbicar();
+
+      const idx = datosGlobales.registros.findIndex((r) => r.id === id);
+      if (idx === -1) return;
+      const r = datosGlobales.registros[idx];
+      const lat = Number(e.lngLat.lat.toFixed(6));
+      const lon = Number(e.lngLat.lng.toFixed(6));
+      const { nombre: munNorm, ref: munRef } = normalizarMunicipio(r.municipio);
+      const val = validarCoordenada(lat, lon, munRef, r.municipio, ["Ubicada en satélite 3D"]);
+
+      datosGlobales.registros[idx] = {
+        ...r,
+        municipio: munNorm || r.municipio,
+        lat,
+        lon,
+        distancia_km: val.distKm,
+        municipio_detectado: val.munDetectado,
+        coincide_municipio: val.coincide,
+        diagnostico: val.diagnostico,
+        modificado_por: usuarioActual || "operador",
+      };
+
+      cargarDatosEnUI(construirPayloadDesdeRegistros(datosGlobales.registros), "dirty");
+      const actualizado = registrosById.get(id);
+      if (actualizado) enfocarRegistro(actualizado);
+    });
+
+    window.iniciarModoUbicar = function (id) {
+      const r = datosGlobales.registros.find((x) => x.id === id);
+      if (!r) return;
+      cerrarPopupActivo();
+      modoUbicarRegistroId = id;
+      elPickTexto.textContent = `🎯 Haz clic en el punto exacto del mapa para «${r.nombre}»`;
+      elPickBanner.classList.add("visible");
+      elMapDiv.classList.add("pick-mode");
+
+      if (r.lat === null || r.lon === null) {
+        const { ref } = normalizarMunicipio(r.municipio);
+        if (ref) map.flyTo({ center: [ref.lon, ref.lat], zoom: 13, pitch: vista3D ? 42 : 0, duration: 900 });
+      }
+    };
+
+    // MODAL EDITAR REGISTRO COMPLETO
+    const elModalEditar = document.getElementById("modalEditar");
+    window.abrirModalEditar = function (id) {
+      const r = datosGlobales.registros.find((x) => x.id === id);
+      if (!r) return;
+      cerrarPopupActivo();
+      document.getElementById("editId").value = r.id;
+      document.getElementById("editNombre").value = r.nombre || "";
+      document.getElementById("editSector").value = r.sector || "";
+      const { nombre: munNorm } = normalizarMunicipio(r.municipio);
+      elEditMunicipio.value = MUNICIPIOS_GUARICO.some((m) => m.nombre === munNorm) ? munNorm : MUNICIPIOS_GUARICO[0].nombre;
+      document.getElementById("editParroquia").value = r.parroquia === "Sin especificar" ? "" : (r.parroquia || "");
+      document.getElementById("editComunidad").value = r.comunidad || "";
+      document.getElementById("editResponsable").value = r.responsable || "";
+      document.getElementById("editTelefono").value = r.telefono || "";
+      document.getElementById("editCoordenada").value = r.lat !== null && r.lon !== null ? `${r.lat}, ${r.lon}` : "";
+      elModalEditar.classList.add("open");
+    };
+
+    document.getElementById("btnCerrarModalEditar").addEventListener("click", () => elModalEditar.classList.remove("open"));
+    document.getElementById("btnCancelarEditar").addEventListener("click", () => elModalEditar.classList.remove("open"));
+    document.getElementById("btnElegirEnMapaDesdeModal").addEventListener("click", () => {
+      const id = document.getElementById("editId").value;
+      elModalEditar.classList.remove("open");
+      window.iniciarModoUbicar(id);
+    });
+
+    document.getElementById("formEditarRegistro").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const id = document.getElementById("editId").value;
+      const idx = datosGlobales.registros.findIndex((r) => r.id === id);
+      if (idx === -1) return;
+
+      const r = datosGlobales.registros[idx];
+      const nombre = limpiarTexto(document.getElementById("editNombre").value) || r.nombre;
+      const sector = normalizarSector(document.getElementById("editSector").value, r.sector);
+      const munSel = elEditMunicipio.value;
+      const { nombre: munNorm, ref: munRef } = normalizarMunicipio(munSel);
+      const parroquia = limpiarTexto(document.getElementById("editParroquia").value) || "Sin especificar";
+      const comunidad = limpiarTexto(document.getElementById("editComunidad").value);
+      const responsable = limpiarTexto(document.getElementById("editResponsable").value);
+      const telefono = limpiarTexto(document.getElementById("editTelefono").value);
+      const coordTxt = document.getElementById("editCoordenada").value;
+
+      const { lat, lon, notas } = parsearParCoordenadas(coordTxt, null, null, munRef);
+      const val = validarCoordenada(lat, lon, munRef, munNorm, [...notas, "Editado manualmente"]);
+
+      datosGlobales.registros[idx] = {
+        ...r,
+        nombre,
+        sector,
+        municipio: munNorm,
+        parroquia,
+        comunidad,
+        responsable,
+        telefono,
+        lat: lat !== null ? Number(lat.toFixed(6)) : null,
+        lon: lon !== null ? Number(lon.toFixed(6)) : null,
+        distancia_km: val.distKm,
+        municipio_detectado: val.munDetectado,
+        coincide_municipio: val.coincide,
+        diagnostico: val.diagnostico,
+        modificado_por: usuarioActual || "operador",
+      };
+
+      elModalEditar.classList.remove("open");
+      cargarDatosEnUI(construirPayloadDesdeRegistros(datosGlobales.registros), "dirty");
+      const actualizado = registrosById.get(id);
+      if (actualizado && actualizado.lat !== null && actualizado.lon !== null) {
+        enfocarRegistro(actualizado);
+      }
+    });
+
+    // TABLERO ESTADÍSTICO EJECUTIVO
+    const elModalStats = document.getElementById("modalStats");
+    document.getElementById("btnCerrarStats").addEventListener("click", () => elModalStats.classList.remove("open"));
+    document.getElementById("btnAbrirStats").addEventListener("click", () => {
+      const regs = datosGlobales.registros || [];
+      const total = regs.length;
+      const si = regs.filter((r) => r.coincide_municipio === "SÍ").length;
+      const no = total - si;
+      const sinCoord = regs.filter((r) => r.lat === null || r.lon === null).length;
+      const dup = regs.filter((r) => r.es_duplicado).length;
+
+      const porMun = MUNICIPIOS_GUARICO.map((m) => {
+        const sub = regs.filter((r) => r.municipio === m.nombre);
+        const ok = sub.filter((r) => r.coincide_municipio === "SÍ").length;
+        const pct = sub.length ? Math.round((ok / sub.length) * 100) : 0;
+        return { nombre: m.nombre, capital: m.capital, total: sub.length, ok, no: sub.length - ok, pct };
+      });
+
+      const sectoresList = Array.from(new Set(regs.map((r) => r.sector))).sort();
+      const porSec = sectoresList.map((s) => {
+        const sub = regs.filter((r) => r.sector === s);
+        const ok = sub.filter((r) => r.coincide_municipio === "SÍ").length;
+        const pct = sub.length ? Math.round((ok / sub.length) * 100) : 0;
+        return { nombre: s, total: sub.length, ok, no: sub.length - ok, pct };
+      });
+
+      document.getElementById("statsContenido").innerHTML = `
+        <div class="stats-kpis">
+          <div class="summary-card"><div class="summary-val">${total}</div><div class="summary-lbl">Total</div></div>
+          <div class="summary-card ok"><div class="summary-val">${si}</div><div class="summary-lbl">Válidos (SÍ)</div></div>
+          <div class="summary-card err"><div class="summary-val">${no}</div><div class="summary-lbl">Por Corregir</div></div>
+          <div class="summary-card"><div class="summary-val" style="color:#94a3b8;">${sinCoord}</div><div class="summary-lbl">Sin Coord.</div></div>
+          <div class="summary-card"><div class="summary-val" style="color:#fbbf24;">${dup}</div><div class="summary-lbl">Duplicados</div></div>
+        </div>
+
+        <h4 style="font-size:12.5px;margin-bottom:6px;color:#cbd5e1;">Por Municipio (haz clic en una fila para filtrar)</h4>
+        <table class="stats-table">
+          <thead><tr><th>Municipio</th><th>Total</th><th>SÍ</th><th>NO</th><th>Avance</th></tr></thead>
+          <tbody>
+            ${porMun.map((m) => `
+              <tr class="clickable" data-stat-mun="${xmlEscape(m.nombre)}">
+                <td><strong>${xmlEscape(m.nombre)}</strong> <span style="color:#94a3b8;font-size:11px;">(${xmlEscape(m.capital)})</span></td>
+                <td>${m.total}</td>
+                <td style="color:#22c55e;font-weight:700;">${m.ok}</td>
+                <td style="color:#ef4444;font-weight:700;">${m.no}</td>
+                <td><span class="pbar-wrap"><span class="pbar-fill" style="width:${m.pct}%;"></span></span>${m.pct}%</td>
+              </tr>
+            `).join("")}
+          </tbody>
+        </table>
+
+        <h4 style="font-size:12.5px;margin-bottom:6px;color:#cbd5e1;">Por Sector</h4>
+        <table class="stats-table">
+          <thead><tr><th>Sector</th><th>Total</th><th>SÍ</th><th>NO</th><th>Avance</th></tr></thead>
+          <tbody>
+            ${porSec.map((s) => `
+              <tr>
+                <td><strong>${xmlEscape(s.nombre)}</strong></td>
+                <td>${s.total}</td>
+                <td style="color:#22c55e;font-weight:700;">${s.ok}</td>
+                <td style="color:#ef4444;font-weight:700;">${s.no}</td>
+                <td><span class="pbar-wrap"><span class="pbar-fill" style="width:${s.pct}%;"></span></span>${s.pct}%</td>
+              </tr>
+            `).join("") || "<tr><td colspan='5' style='color:#94a3b8;'>Sin datos</td></tr>"}
+          </tbody>
+        </table>
+      `;
+
+      document.querySelectorAll("[data-stat-mun]").forEach((row) => {
+        row.addEventListener("click", () => {
+          elMunicipio.value = row.getAttribute("data-stat-mun");
+          actualizarOpcionesParroquia();
+          aplicarFiltros();
+          elModalStats.classList.remove("open");
+        });
+      });
+      elModalStats.classList.add("open");
+    });
+
+    function cargarDatosEnUI(payload, modoEstado = "dirty") {
+      datosGlobales = payload;
+      const tieneDatos = payload.registros && payload.registros.length > 0;
+      elBtnKmz.disabled = !tieneDatos;
+      elBtnXlsx.disabled = !tieneDatos;
+      elBtnJson.disabled = !tieneDatos;
+      elBtnGuardar.disabled = !tieneDatos;
+      elBtnGuardarArchivo.disabled = !tieneDatos;
+
+      elSubtitulo.textContent = tieneDatos
+        ? `${payload.resumen.total} puntos • ${payload.resumen.porcentaje_valido}% válidos`
+        : "Centro de Control Satelital 3D";
+
+      const todosSectores = Array.from(new Set([...SECTORES_PRINCIPALES, ...(payload.sectores || [])]));
+      const prevSec = elSector.value;
+      elSector.innerHTML = `<option value="">🌐 Todos los sectores</option>`;
+      for (const s of todosSectores) {
+        const emoji = (SECTOR_ESTILOS[s] && SECTOR_ESTILOS[s].emoji) || "📌";
+        const opt = document.createElement("option");
+        opt.value = s;
+        opt.textContent = `${emoji} ${s}`;
+        elSector.appendChild(opt);
+      }
+      if (todosSectores.includes(prevSec)) elSector.value = prevSec;
+
+      poblarSelect(elMunicipio, payload.municipios_con_datos || [], "🏛️ Todos los municipios");
+      actualizarOpcionesParroquia();
+      dibujarRadiosMunicipios(payload.municipios_referencia || []);
+      aplicarFiltros();
+
+      if (!tieneDatos) {
+        actualizarEstadoGuardado("none", "Sin datos cargados todavía");
+      } else if (modoEstado === "saved") {
+        actualizarEstadoGuardado(
+          "saved",
+          `✅ Sesión restaurada (${payload.registros.length} reg. guardados)`
+        );
+      } else {
+        actualizarEstadoGuardado(
+          "dirty",
+          `● Cambios sin guardar (${payload.registros.length} reg.) — pulsa Guardar`
+        );
+      }
+    }
+
+    // =========================================================================
+    // 6. SUBIDA DE ARCHIVOS EXCEL O RESPALDO JSON (SIN COMANDOS)
+    // =========================================================================
+    async function manejarArchivosExcel(fileList) {
+      const allFiles = Array.from(fileList);
+      const jsonFiles = allFiles.filter((f) => /\.json$/i.test(f.name));
+      const files = allFiles.filter((f) => /\.(xlsx|xls)$/i.test(f.name));
+
+      if (jsonFiles.length && !files.length) {
+        try {
+          const texto = await jsonFiles[0].text();
+          const data = JSON.parse(texto);
+          if (Array.isArray(data.registros)) {
+            const payload = construirPayloadDesdeRegistros(data.registros);
+            cargarDatosEnUI(payload, "dirty");
+            activarPestana("paneExplorar");
+            return;
+          }
+        } catch (err) {
+          alert("El archivo de respaldo JSON no tiene un formato válido.");
+          return;
+        }
+      }
+
+      if (!files.length) {
+        alert("Por favor selecciona archivos Excel (.xlsx, .xls) o un respaldo (.json).");
+        return;
+      }
+
+      elSubtitulo.textContent = `⏳ Procesando ${files.length} archivo(s)...`;
+
+      if (esServidor) {
+        const fd = new FormData();
+        files.forEach((f) => fd.append("archivos", f));
+        try {
+          const res = await fetch("/api/subir", { method: "POST", body: fd });
+          const json = await res.json();
+          if (json.ok && json.datos) {
+            cargarDatosEnUI(json.datos, "saved");
+            activarPestana("paneExplorar");
+            return;
+          }
+        } catch (_) {
+          // Si falla el servidor, continúa en modo navegador automáticamente
+        }
+      }
+
+      if (typeof XLSX === "undefined") {
+        alert("No se pudo cargar el lector de Excel. Verifica tu conexión a internet.");
+        return;
+      }
+
+      const nuevos = [];
+      for (const file of files) {
+        const buf = await file.arrayBuffer();
+        const regs = procesarWorkbookCliente(file.name, buf);
+        nuevos.push(...regs);
+      }
+
+      // Acumular reemplazando archivos del mismo nombre para poder subir por sectores uno a uno
+      const nombresNuevos = new Set(files.map((f) => f.name));
+      const anteriores = (datosGlobales.registros || []).filter(
+        (r) => !nombresNuevos.has(r.archivo_origen) && r.archivo_origen !== "Datos_Ejemplo_Guarico.xlsx"
+      );
+      cargarDatosEnUI(construirPayloadDesdeRegistros([...anteriores, ...nuevos]), "dirty");
+      activarPestana("paneExplorar");
+    }
+
+    elUploadZone.addEventListener("click", () => elFileInput.click());
+    elFileInput.addEventListener("change", (e) => {
+      manejarArchivosExcel(e.target.files);
+      e.target.value = "";
+    });
+    elUploadZone.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      elUploadZone.classList.add("dragover");
+    });
+    elUploadZone.addEventListener("dragleave", () => elUploadZone.classList.remove("dragover"));
+    elUploadZone.addEventListener("drop", (e) => {
+      e.preventDefault();
+      elUploadZone.classList.remove("dragover");
+      manejarArchivosExcel(e.dataTransfer.files);
+    });
+
+    const elBtnReprocesar = document.getElementById("btnReprocesar");
+    if (esServidor) elBtnReprocesar.style.display = "inline-block";
+    elBtnReprocesar.addEventListener("click", async () => {
+      elBtnReprocesar.disabled = true;
+      elBtnReprocesar.textContent = "⏳ Procesando...";
+      try {
+        const res = await fetch("/api/reprocesar", { method: "POST" });
+        const json = await res.json();
+        if (json.ok && json.datos) {
+          cargarDatosEnUI(json.datos, "saved");
+          activarPestana("paneExplorar");
+        } else {
+          alert("Error al reprocesar: " + (json.error || "Desconocido"));
+        }
+      } catch (err) {
+        alert("No se pudo reprocesar: " + err.message);
+      } finally {
+        elBtnReprocesar.disabled = false;
+        elBtnReprocesar.textContent = "↻ Reprocesar";
+      }
+    });
+
+    document.getElementById("btnEjemplo").addEventListener("click", () => {
+      cargarDatosEnUI(construirPayloadDesdeRegistros(generarDatosEjemplo()), "dirty");
+      activarPestana("paneExplorar");
+    });
+
+    document.getElementById("btnLimpiarTodo").addEventListener("click", async () => {
+      if (datosGlobales.registros.length && !confirm("¿Seguro que deseas limpiar todos los registros cargados?")) {
+        return;
+      }
+      await borrarDeNavegador();
+      cargarDatosEnUI(construirPayloadDesdeRegistros([]), "none");
+    });
+
+    elBtnGuardar.addEventListener("click", guardarProgresoActual);
+    elBtnGuardarArchivo.addEventListener("click", () => {
+      const fecha = new Date().toISOString().slice(0, 10);
+      descargarBlob(
+        new Blob([JSON.stringify(datosGlobales, null, 2)], { type: "application/json" }),
+        `respaldo_guarico_${fecha}.json`
+      );
+      guardarProgresoActual();
+    });
+
+    // Descargas directas (globales o solo vista filtrada)
+    function obtenerRegistrosParaExportar() {
+      return elChkExportarFiltrado.checked ? registrosFiltradosActuales : datosGlobales.registros;
+    }
+
+    elChkExportarFiltrado.addEventListener("change", actualizarEtiquetasExportacion);
+    elBtnKmz.addEventListener("click", () => exportarKmzCliente(obtenerRegistrosParaExportar()));
+    elBtnXlsx.addEventListener("click", () => exportarExcelCliente(obtenerRegistrosParaExportar()));
+    elBtnJson.addEventListener("click", () => {
+      const regsExport = obtenerRegistrosParaExportar().map(({ original_headers, original_row, ...rest }) => rest);
+      const limpio = { ...construirPayloadDesdeRegistros(regsExport), generado_en: datosGlobales.generado_en };
+      descargarBlob(new Blob([JSON.stringify(limpio, null, 2)], { type: "application/json" }), "datos_guarico.json");
+    });
+
+    window.addEventListener("beforeunload", (e) => {
+      if (hayCambiosSinGuardar) {
+        e.preventDefault();
+        e.returnValue = "";
+      }
+    });
+
+    // Filtros en vivo
+    elBuscar.addEventListener("input", aplicarFiltros);
+    elSector.addEventListener("change", aplicarFiltros);
+    elEstado.addEventListener("change", aplicarFiltros);
+    elMunicipio.addEventListener("change", () => { actualizarOpcionesParroquia(); aplicarFiltros(); });
+    elParroquia.addEventListener("change", aplicarFiltros);
+
+    // =========================================================================
+    // 7. CONTROL DE ACCESO (INICIO DE SESIÓN USUARIO + CLAVE)
+    // =========================================================================
+    const AUTH_USERS_KEY = "guarico_geoaudit_usuarios_v1";
+    const AUTH_SESSION_KEY = "guarico_geoaudit_sesion_v1";
+    const DEFAULT_ADMIN_HASH = hashSimple("guarico_salt::admin::guarico2026");
+
+    const elLoginOverlay = document.getElementById("loginOverlay");
+    const elAppLayout = document.getElementById("appLayout");
+    const elLoginForm = document.getElementById("loginForm");
+    const elLoginUsuario = document.getElementById("loginUsuario");
+    const elLoginClave = document.getElementById("loginClave");
+    const elLoginError = document.getElementById("loginError");
+    const elLabelUsuario = document.getElementById("labelUsuarioActivo");
+    const elModalClave = document.getElementById("modalClave");
+    const elFormClave = document.getElementById("formCambiarClave");
+    const elClaveError = document.getElementById("claveError");
+    const elBtnUsuarios = document.getElementById("btnAbrirUsuarios");
+    const elModalUsuarios = document.getElementById("modalUsuarios");
+    const elFormNuevoUsuario = document.getElementById("formNuevoUsuario");
+    const elUserError = document.getElementById("userError");
+    const elListaUsuarios = document.getElementById("listaUsuarios");
+
+    let usuarioActual = null;
+    let rolActual = "operador";
+
+    function hashSimple(str) {
+      // Hash determinístico FNV-1a extendido (funciona en file:// y http:// sin depender de HTTPS)
+      let h1 = 0x811c9dc5;
+      let h2 = 0x9e3779b9;
+      for (let i = 0; i < str.length; i++) {
+        const c = str.charCodeAt(i);
+        h1 ^= c;
+        h1 = Math.imul(h1, 0x01000193);
+        h2 ^= c + i;
+        h2 = Math.imul(h2, 0x85ebca6b);
+      }
+      return (h1 >>> 0).toString(16).padStart(8, "0") + (h2 >>> 0).toString(16).padStart(8, "0");
+    }
+
+    function obtenerUsuariosLocales() {
+      try {
+        const raw = localStorage.getItem(AUTH_USERS_KEY);
+        if (raw) return JSON.parse(raw);
+      } catch (_) {}
+      const inicial = {
+        admin: { nombre: "Administrador Guárico", rol: "admin", sector: "Todos", hash: DEFAULT_ADMIN_HASH },
+      };
+      try { localStorage.setItem(AUTH_USERS_KEY, JSON.stringify(inicial)); } catch (_) {}
+      return inicial;
+    }
+
+    function mostrarErrorLogin(msg) {
+      elLoginError.textContent = msg;
+      elLoginError.classList.add("visible");
+    }
+
+    async function cargarDatosPostLogin() {
+      if (esServidor) {
+        elBadgeModo.textContent = "Servidor Local";
+        try {
+          const r = await fetch("/api/datos");
+          if (r.status === 401) {
+            cerrarSesionLocal();
+            return;
+          }
+          const d = await r.json();
+          cargarDatosEnUI(d, d.registros && d.registros.length ? "saved" : "none");
+        } catch (_) {
+          cargarDatosEnUI(construirPayloadDesdeRegistros([]), "none");
+        }
+      } else {
+        elBadgeModo.textContent = "Web Autónoma";
+        try {
+          const guardado = await leerDeNavegador();
+          if (guardado && Array.isArray(guardado.registros) && guardado.registros.length) {
+            cargarDatosEnUI(guardado, "saved");
+          } else {
+            cargarDatosEnUI(construirPayloadDesdeRegistros([]), "none");
+          }
+        } catch (_) {
+          cargarDatosEnUI(construirPayloadDesdeRegistros([]), "none");
+        }
+      }
+    }
+
+    function entrarAlSistema(usuario, nombre, rol = "admin", sector = "Todos") {
+      usuarioActual = usuario;
+      rolActual = rol || "operador";
+      elLabelUsuario.textContent = `👤 ${nombre || usuario}`;
+      elBtnUsuarios.style.display = rolActual === "admin" ? "inline-block" : "none";
+      elLoginOverlay.classList.add("hidden");
+      elAppLayout.style.visibility = "visible";
+      elLoginError.classList.remove("visible");
+      elLoginClave.value = "";
+      setTimeout(() => map.resize(), 120);
+      cargarDatosPostLogin().then(() => {
+        if (sector && sector !== "Todos" && Array.from(elSector.options).some((o) => o.value === sector)) {
+          elSector.value = sector;
+          aplicarFiltros();
+        }
+      });
+    }
+
+    function cerrarSesionLocal() {
+      usuarioActual = null;
+      rolActual = "operador";
+      cancelarModoUbicar();
+      sessionStorage.removeItem(AUTH_SESSION_KEY);
+      elAppLayout.style.visibility = "hidden";
+      elLoginOverlay.classList.remove("hidden");
+      elLoginUsuario.focus();
+    }
+
+    document.getElementById("btnToggleEye").addEventListener("click", () => {
+      elLoginClave.type = elLoginClave.type === "password" ? "text" : "password";
+    });
+
+    elLoginForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      elLoginError.classList.remove("visible");
+      const usuario = elLoginUsuario.value.trim().toLowerCase();
+      const clave = elLoginClave.value;
+
+      if (esServidor) {
+        try {
+          const res = await fetch("/api/login", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ usuario, clave }),
+          });
+          const data = await res.json();
+          if (!res.ok || !data.ok) {
+            mostrarErrorLogin(data.error || "Usuario o clave incorrectos.");
+            return;
+          }
+          entrarAlSistema(data.usuario, data.nombre, data.rol, data.sector);
+          return;
+        } catch (_) {
+          mostrarErrorLogin("No se pudo conectar con el servidor local.");
+          return;
+        }
+      }
+
+      const usuarios = obtenerUsuariosLocales();
+      const info = usuarios[usuario];
+      const hashIngresado = hashSimple(`guarico_salt::${usuario}::${clave}`);
+      if (!info || info.hash !== hashIngresado) {
+        mostrarErrorLogin("Usuario o clave incorrectos.");
+        return;
+      }
+      const rol = info.rol || (usuario === "admin" ? "admin" : "operador");
+      const sector = info.sector || "Todos";
+      sessionStorage.setItem(AUTH_SESSION_KEY, JSON.stringify({ usuario, nombre: info.nombre, rol, sector }));
+      entrarAlSistema(usuario, info.nombre, rol, sector);
+    });
+
+    // GESTIÓN MULTIUSUARIO
+    async function renderizarListaUsuarios() {
+      let lista = [];
+      if (esServidor) {
+        const res = await fetch("/api/usuarios");
+        const data = await res.json();
+        if (data.ok) lista = data.usuarios;
+      } else {
+        const mapU = obtenerUsuariosLocales();
+        lista = Object.entries(mapU).sort(([a], [b]) => a.localeCompare(b)).map(([u, d]) => ({
+          usuario: u,
+          nombre: d.nombre || u,
+          rol: d.rol || (u === "admin" ? "admin" : "operador"),
+          sector: d.sector || "Todos",
+        }));
+      }
+
+      elListaUsuarios.innerHTML = lista.map((u) => `
+        <div class="user-row">
+          <div>
+            <strong>${xmlEscape(u.usuario)}</strong> — ${xmlEscape(u.nombre)}
+            <div style="font-size:10.5px;color:#94a3b8;">Rol: ${xmlEscape(u.rol)} | Sector: ${xmlEscape(u.sector)}</div>
+          </div>
+          ${u.usuario !== "admin" && u.usuario !== usuarioActual
+            ? `<button type="button" class="btn-xs logout" data-del-user="${xmlEscape(u.usuario)}">Eliminar</button>`
+            : `<span style="font-size:10px;color:#38bdf8;">Activo</span>`}
+        </div>
+      `).join("");
+
+      elListaUsuarios.querySelectorAll("[data-del-user]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const target = btn.getAttribute("data-del-user");
+          if (!confirm(`¿Eliminar al usuario "${target}"?`)) return;
+          if (esServidor) {
+            await fetch(`/api/usuarios/${encodeURIComponent(target)}`, { method: "DELETE" });
+          } else {
+            const uMap = obtenerUsuariosLocales();
+            delete uMap[target];
+            localStorage.setItem(AUTH_USERS_KEY, JSON.stringify(uMap));
+          }
+          renderizarListaUsuarios();
+        });
+      });
+    }
+
+    elBtnUsuarios.addEventListener("click", () => {
+      elUserError.classList.remove("visible");
+      elFormNuevoUsuario.reset();
+      document.getElementById("newUserSector").value = "Todos";
+      renderizarListaUsuarios();
+      elModalUsuarios.classList.add("open");
+    });
+
+    document.getElementById("btnCerrarUsuarios").addEventListener("click", () => elModalUsuarios.classList.remove("open"));
+
+    elFormNuevoUsuario.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      elUserError.classList.remove("visible");
+      const usuario = document.getElementById("newUsername").value.trim().toLowerCase();
+      const nombre = document.getElementById("newUserFullname").value.trim();
+      const clave = document.getElementById("newUserPass").value;
+      const rol = document.getElementById("newUserRole").value;
+      const sector = document.getElementById("newUserSector").value.trim() || "Todos";
+
+      if (!/^[a-z0-9_]+$/i.test(usuario)) {
+        elUserError.textContent = "El usuario solo puede tener letras, números o guion bajo.";
+        elUserError.classList.add("visible");
+        return;
+      }
+
+      if (esServidor) {
+        const res = await fetch("/api/usuarios", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ usuario, nombre, clave, rol, sector }),
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) {
+          elUserError.textContent = data.error || "No se pudo guardar el usuario.";
+          elUserError.classList.add("visible");
+          return;
+        }
+      } else {
+        const uMap = obtenerUsuariosLocales();
+        uMap[usuario] = {
+          nombre,
+          rol,
+          sector,
+          hash: hashSimple(`guarico_salt::${usuario}::${clave}`),
+        };
+        localStorage.setItem(AUTH_USERS_KEY, JSON.stringify(uMap));
+      }
+      elFormNuevoUsuario.reset();
+      document.getElementById("newUserSector").value = "Todos";
+      renderizarListaUsuarios();
+    });
+
+    document.getElementById("btnCerrarSesion").addEventListener("click", async () => {
+      if (hayCambiosSinGuardar && !confirm("Tienes cambios sin guardar. ¿Seguro que deseas cerrar sesión?")) {
+        return;
+      }
+      if (esServidor) {
+        try { await fetch("/api/logout", { method: "POST" }); } catch (_) {}
+      }
+      cerrarSesionLocal();
+    });
+
+    document.getElementById("btnAbrirCambiarClave").addEventListener("click", () => {
+      elClaveError.classList.remove("visible");
+      elFormClave.reset();
+      elModalClave.classList.add("open");
+    });
+
+    document.getElementById("btnCancelarClave").addEventListener("click", () => {
+      elModalClave.classList.remove("open");
+    });
+
+    elFormClave.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      elClaveError.classList.remove("visible");
+      const actual = document.getElementById("claveActual").value;
+      const nueva = document.getElementById("claveNueva").value;
+      const confirmar = document.getElementById("claveConfirmar").value;
+
+      if (nueva !== confirmar) {
+        elClaveError.textContent = "Las claves nuevas no coinciden.";
+        elClaveError.classList.add("visible");
+        return;
+      }
+
+      if (esServidor) {
+        const res = await fetch("/api/cambiar-clave", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ clave_actual: actual, clave_nueva: nueva }),
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) {
+          elClaveError.textContent = data.error || "No se pudo cambiar la clave.";
+          elClaveError.classList.add("visible");
+          return;
+        }
+        elModalClave.classList.remove("open");
+        alert("✅ Clave actualizada correctamente.");
+        return;
+      }
+
+      const usuarios = obtenerUsuariosLocales();
+      const info = usuarios[usuarioActual];
+      if (!info || info.hash !== hashSimple(`guarico_salt::${usuarioActual}::${actual}`)) {
+        elClaveError.textContent = "La clave actual es incorrecta.";
+        elClaveError.classList.add("visible");
+        return;
+      }
+      info.hash = hashSimple(`guarico_salt::${usuarioActual}::${nueva}`);
+      localStorage.setItem(AUTH_USERS_KEY, JSON.stringify(usuarios));
+      elModalClave.classList.remove("open");
+      alert("✅ Clave actualizada correctamente.");
+    });
+
+    // Verificar si ya hay sesión activa al cargar la página
+    if (esServidor) {
+      fetch("/api/sesion")
+        .then((r) => r.json())
+        .then((s) => {
+          if (s.autenticado) entrarAlSistema(s.usuario, s.nombre, s.rol, s.sector);
+          else elLoginUsuario.focus();
+        })
+        .catch(() => elLoginUsuario.focus());
+    } else {
+      try {
+        const ses = JSON.parse(sessionStorage.getItem(AUTH_SESSION_KEY) || "null");
+        if (ses && ses.usuario) entrarAlSistema(ses.usuario, ses.nombre, ses.rol, ses.sector);
+        else elLoginUsuario.focus();
+      } catch (_) {
+        elLoginUsuario.focus();
+      }
+    }
+  </script>
+</body>
+</html>

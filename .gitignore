@@ -1,0 +1,27 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+
+# Secretos y sesiones locales
+.secret_key
+.env
+.env.*
+usuarios.json
+
+# Vercel
+.vercel/
+
+# Archivos de trabajo y Excel locales (mantener carpetas con LEEME.txt)
+entradas/*.xlsx
+entradas/*.xls
+salidas/*.xlsx
+salidas/*.kmz
+!salidas/datos_guarico.json
+
+# Sistema operativo
+.DS_Store
+Thumbs.db

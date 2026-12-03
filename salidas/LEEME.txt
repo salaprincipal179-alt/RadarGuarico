@@ -1,0 +1,5 @@
+Aquí se guardarán automáticamente:
+- Los archivos Excel auditados (*_auditado.xlsx y guarico_consolidado_auditado.xlsx)
+- Los archivos KMZ para Google Earth (*_verificado.kmz y guarico_verificado.kmz)
+- El consolidado JSON para el visor web (datos_guarico.json)
+
