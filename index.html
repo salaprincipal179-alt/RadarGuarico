@@ -1083,7 +1083,7 @@
     .maplibregl-popup-close-button { color: #94a3b8; font-size: 16px; padding: 4px 7px; }
     .maplibregl-popup-close-button:hover { color: #ffffff; background: transparent; }
 
-    .popup-card { width: 280px; font-size: 12px; line-height: 1.45; }
+    .popup-card { width: 280px; max-height: 58vh; overflow-y: auto; padding-right: 4px; font-size: 12px; line-height: 1.45; }
     .popup-title { font-size: 13.5px; font-weight: 700; margin-bottom: 6px; padding-bottom: 6px; border-bottom: 1px solid #334155; }
     .popup-grid { display: grid; grid-template-columns: 92px 1fr; gap: 4px 8px; }
     .popup-k { color: #94a3b8; font-weight: 600; }
@@ -2865,7 +2865,11 @@ ${foldersXml.join("\n")}
     function abrirPopupRegistro(r) {
       if (!r || r.lat === null || r.lon === null) return;
       cerrarPopupActivo();
-      popupActual = new maplibregl.Popup({ maxWidth: "340px", closeOnClick: true })
+      const pt = map.project([r.lon, r.lat]);
+      if (pt.y < 270) {
+        map.panBy([0, -(270 - pt.y)], { duration: 300 });
+      }
+      popupActual = new maplibregl.Popup({ anchor: "bottom", offset: 12, maxWidth: "340px", closeOnClick: true })
         .setLngLat([r.lon, r.lat])
         .setHTML(crearPopupHtml(r))
         .addTo(map);
@@ -3615,6 +3619,14 @@ ${foldersXml.join("\n")}
       return `
         <div class="popup-card">
           <div class="popup-title">${xmlEscape(r.nombre)}</div>
+          <div class="popup-actions" style="margin-top:0;margin-bottom:8px;">
+            <button type="button" class="btn-fix-coord pick" onclick="window.iniciarModoUbicar('${xmlEscape(r.id)}')">
+              📍 En mapa
+            </button>
+            <button type="button" class="btn-fix-coord" onclick="window.abrirModalEditar('${xmlEscape(r.id)}')">
+              ✏️ Editar
+            </button>
+          </div>
           <div class="popup-grid">
             <div class="popup-k">Sector:</div><div class="popup-v">${xmlEscape(r.sector)}</div>
             <div class="popup-k">Municipio:</div><div class="popup-v">${xmlEscape(r.municipio)}</div>
@@ -3630,14 +3642,6 @@ ${foldersXml.join("\n")}
             <strong>${esSi ? "✅ SÍ COINCIDE" : "⚠️ NO COINCIDE"}:</strong> ${xmlEscape(r.diagnostico)}
           </div>
           ${dupHtml}
-          <div class="popup-actions">
-            <button type="button" class="btn-fix-coord pick" onclick="window.iniciarModoUbicar('${xmlEscape(r.id)}')">
-              📍 En mapa
-            </button>
-            <button type="button" class="btn-fix-coord" onclick="window.abrirModalEditar('${xmlEscape(r.id)}')">
-              ✏️ Editar
-            </button>
-          </div>
         </div>`;
     }
 
@@ -3760,7 +3764,10 @@ ${foldersXml.join("\n")}
           <div class="record-item ${esSi ? "si" : "no"}" data-id="${xmlEscape(r.id)}">
             <div class="rec-top">
               <div class="rec-name">${xmlEscape(r.nombre)}${dupBadge}${distBadge}</div>
-              <span class="badge ${esSi ? "badge-si" : "badge-no"}">${esSi ? "SÍ" : "NO"}</span>
+              <div style="display:flex;align-items:center;gap:4px;">
+                <button type="button" class="btn-xs" title="Editar registro" onclick="event.stopPropagation();window.abrirModalEditar('${xmlEscape(r.id)}')">✏️</button>
+                <span class="badge ${esSi ? "badge-si" : "badge-no"}">${esSi ? "SÍ" : "NO"}</span>
+              </div>
             </div>
             <div class="rec-meta">
               <span>${emoji} ${xmlEscape(r.sector)}</span><span>•</span><span>🏛️ ${xmlEscape(r.municipio)}</span>${sinCoord}
