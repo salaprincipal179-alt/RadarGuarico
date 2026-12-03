@@ -1100,6 +1100,37 @@
       line-height: 1.55;
     }
 
+    .gps-banner {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 12px;
+      background: rgba(14, 165, 233, 0.14);
+      border-bottom: 1px solid rgba(56, 189, 248, 0.35);
+      font-size: 11.5px;
+      color: #bae6fd;
+    }
+    .gps-banner select {
+      background: #0f172a;
+      color: #f8fafc;
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      border-radius: 6px;
+      padding: 3px 6px;
+      font-size: 11px;
+      font-weight: 600;
+    }
+    .badge-dist {
+      background: rgba(14, 165, 233, 0.22);
+      color: #7dd3fc;
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      font-size: 10px;
+      font-weight: 700;
+      padding: 1px 6px;
+      border-radius: 999px;
+      margin-left: 6px;
+    }
+
     @media (max-width: 900px) {
       .layout { grid-template-columns: 1fr; grid-template-rows: 52vh 48vh; }
       .sidebar { height: 52vh; }
@@ -1357,6 +1388,20 @@
           <span id="contadorMapa">0 en mapa</span>
         </div>
 
+        <div id="gpsBanner" class="gps-banner">
+          <span id="gpsTexto">📍 GPS activo</span>
+          <div style="display:flex;align-items:center;gap:6px;">
+            <select id="gpsRadioKm" title="Radio de búsqueda desde tu ubicación">
+              <option value="2">2 km</option>
+              <option value="5" selected>5 km</option>
+              <option value="10">10 km</option>
+              <option value="25">25 km</option>
+              <option value="9999">Todo (ordenar)</option>
+            </select>
+            <button id="btnCerrarGps" class="btn-xs" type="button" title="Desactivar filtro GPS">✕</button>
+          </div>
+        </div>
+
         <div id="listaRegistros" class="records-list">
           <div class="empty-state">
             Aún no has cargado archivos.<br><br>
@@ -1451,6 +1496,7 @@
         <button id="btn3D" class="map-pill active" type="button" title="Alternar inclinación y relieve 3D">🏔️ 3D</button>
         <button id="btnZonas" class="map-pill" type="button" title="Mostrar límites aproximados de los 15 municipios">🗺️ Límites</button>
         <button id="btnCentrar" class="map-pill" type="button" title="Centrar en el Estado Guárico">🎯 Guárico</button>
+        <button id="btnGpsCerca" class="map-pill" type="button" title="Usar mi GPS para ver qué tengo cerca">📍 Cerca de mí</button>
         <div class="more-menu-wrap">
           <button id="btnMasMapa" class="map-pill" type="button">⋯ Más</button>
           <div id="moreDropdown" class="more-dropdown">
@@ -1645,21 +1691,27 @@
       "Estaciones de Gasolina",
       "Transporte",
       "Deportes",
+      "Salud",
+      "Energía",
+      "Seguridad",
+      "Vivienda",
+      "Cultura",
+      "Instituciones",
     ];
 
     const SECTOR_KEYWORDS = [
-      ["Agua", ["agua", "aguas", "hidroven", "hidropaez", "hidrolog", "acueducto", "pozo"]],
-      ["Alimentación", ["alimentacion", "clap", "mercal", "pdval", "cnae", "casa de alimentacion", "bodega"]],
-      ["Educación", ["educacion", "escuela", "liceo", "plantel", "universidad", "simoncito"]],
+      ["Agua", ["agua", "aguas", "hidroven", "hidropaez", "hidrolog", "acueducto", "pozo", "potabilizadora"]],
+      ["Alimentación", ["alimentacion", "alimentos", "clap", "mercal", "pdval", "cnae", "casa de alimentacion", "bodega"]],
+      ["Educación", ["educacion", "escuela", "liceo", "plantel", "universidad", "simoncito", "colegio", "preescolar"]],
       ["Comunicación", ["comunicacion", "emisora", "emisoras", "radio", "televisora", "medios", "prensa"]],
-      ["Estaciones de Gasolina", ["gasolina", "combustible", "estacion de servicio", "bomba", "pdv", "surtidor"]],
+      ["Estaciones de Gasolina", ["gasolina", "combustible", "estacion de servicio", "estacion de gasolina", "bomba", "pdv", "surtidor", "e s "]],
       ["Transporte", ["transporte", "terminal", "transguarico", "parada", "vialidad", "aeropuerto"]],
-      ["Deportes", ["deporte", "deportes", "cancha", "estadio", "gimnasio", "polideportivo"]],
-      ["Salud", ["salud", "hospital", "cdi", "ambulatorio", "clinica", "consultorio", "asic"]],
+      ["Deportes", ["deporte", "deportes", "irdebg", "cancha", "estadio", "gimnasio", "polideportivo", "complejo deportivo"]],
+      ["Salud", ["salud", "hospital", "cdi", "ambulatorio", "clinica", "consultorio", "asic", "sri", "cat"]],
       ["Energía", ["energia", "electricidad", "corpoelec", "subestacion", "gas"]],
-      ["Seguridad", ["seguridad", "policia", "cuadrante", "proteccion civil", "bombero"]],
+      ["Seguridad", ["seguridad", "policia", "cuadrante", "proteccion civil", "bombero", "gnb", "cicpc"]],
       ["Vivienda", ["vivienda", "urbanismo", "gmvv", "obra", "infraestructura"]],
-      ["Cultura", ["cultura", "fundaculgua", "ateneo", "patrimonio"]],
+      ["Cultura", ["cultura", "fundaculgua", "ateneo", "patrimonio", "museo"]],
       ["Instituciones", ["caracterizacion", "institucion", "instituciones"]],
     ];
 
@@ -1687,14 +1739,13 @@
       return str.replace(/\S+/g, (w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase());
     }
 
-    function normalizarSector(bruto, fallback = "General") {
+    function normalizarSector(bruto, fallback = "Instituciones") {
       const clave = normalizarClave(bruto);
       if (!clave) return fallback;
       for (const [canonico, kws] of SECTOR_KEYWORDS) {
         if (kws.some((kw) => clave.includes(kw))) return canonico;
       }
-      const limpio = limpiarTexto(bruto);
-      return limpio ? titleCase(limpio) : fallback;
+      return fallback;
     }
 
     function normalizarMunicipio(valor) {
@@ -2195,7 +2246,7 @@
     function procesarWorkbookCliente(nombreArchivo, arrayBuffer) {
       const wb = XLSX.read(arrayBuffer, { type: "array" });
       const stem = nombreArchivo.replace(/\.(xlsx|xls)$/i, "");
-      const sectorArchivo = normalizarSector(stem, "General");
+      const sectorArchivo = normalizarSector(stem, "Instituciones");
       const registros = [];
 
       for (const sheetName of wb.SheetNames) {
@@ -2257,7 +2308,10 @@
           const responsable = getVal("responsable") ? titleCase(getVal("responsable")) : "";
           const telefono = getVal("telefono");
           const sectorCelda = getVal("sector");
-          const sectorFinal = sectorCelda ? normalizarSector(sectorCelda, sectorHoja) : sectorHoja;
+          let sectorFinal = sectorCelda ? normalizarSector(sectorCelda, sectorHoja) : sectorHoja;
+          if (["General", "Instituciones"].includes(sectorFinal) && nombreInst) {
+            sectorFinal = normalizarSector(nombreInst, sectorFinal);
+          }
 
           const latRaw = colRoles.latitud !== undefined ? filaRaw[colRoles.latitud] : null;
           const lonRaw = colRoles.longitud !== undefined ? filaRaw[colRoles.longitud] : null;
@@ -2673,6 +2727,8 @@ ${foldersXml.join("\n")}
     let colorMode = "estado";
     let agruparPuntos = true;
     let mostrarRadios = false;
+    let gpsUbicacion = null;
+    let gpsRadioKm = 5;
     let mostrarZonas = false;
     let vista3D = true;
     let modoUbicarRegistroId = null;
@@ -3111,6 +3167,44 @@ ${foldersXml.join("\n")}
         },
       });
 
+      map.addSource("gps-usuario", {
+        type: "geojson",
+        data: { type: "FeatureCollection", features: [] },
+      });
+      map.addLayer({
+        id: "gps-radio-fill",
+        type: "fill",
+        source: "gps-usuario",
+        filter: ["==", ["geometry-type"], "Polygon"],
+        paint: { "fill-color": "#0ea5e9", "fill-opacity": 0.1 },
+      });
+      map.addLayer({
+        id: "gps-radio-line",
+        type: "line",
+        source: "gps-usuario",
+        filter: ["==", ["geometry-type"], "Polygon"],
+        paint: { "line-color": "#38bdf8", "line-width": 2, "line-dasharray": [2, 2] },
+      });
+      map.addLayer({
+        id: "gps-punto-halo",
+        type: "circle",
+        source: "gps-usuario",
+        filter: ["==", ["geometry-type"], "Point"],
+        paint: { "circle-radius": 14, "circle-color": "#38bdf8", "circle-opacity": 0.3 },
+      });
+      map.addLayer({
+        id: "gps-punto",
+        type: "circle",
+        source: "gps-usuario",
+        filter: ["==", ["geometry-type"], "Point"],
+        paint: {
+          "circle-radius": 7,
+          "circle-color": "#0284c7",
+          "circle-stroke-width": 2.5,
+          "circle-stroke-color": "#ffffff",
+        },
+      });
+
       // Eventos interactivos sobre puntos y clústeres
       map.on("click", "clusters", async (e) => {
         if (modoUbicarRegistroId) return;
@@ -3194,6 +3288,102 @@ ${foldersXml.join("\n")}
     document.getElementById("btnCentrar").addEventListener("click", () => {
       map.flyTo({ center: GUARICO_CENTER_LONLAT, zoom: GUARICO_ZOOM, pitch: vista3D ? 28 : 0, bearing: 0, duration: 900 });
     });
+
+    function actualizarCapaGps() {
+      const elBanner = document.getElementById("gpsBanner");
+      const elBtnGps = document.getElementById("btnGpsCerca");
+      const elGpsTexto = document.getElementById("gpsTexto");
+      if (!gpsUbicacion) {
+        if (elBanner) elBanner.style.display = "none";
+        if (elBtnGps) elBtnGps.classList.remove("active");
+        if (mapaListo && map.getSource("gps-usuario")) {
+          map.getSource("gps-usuario").setData({ type: "FeatureCollection", features: [] });
+        }
+        return;
+      }
+      if (elBanner) elBanner.style.display = "flex";
+      if (elBtnGps) elBtnGps.classList.add("active");
+      if (elGpsTexto) {
+        elGpsTexto.textContent = gpsRadioKm >= 9999
+          ? "📍 Ordenado por cercanía a ti"
+          : `📍 Puntos a ≤ ${gpsRadioKm} km de ti`;
+      }
+      if (mapaListo && map.getSource("gps-usuario")) {
+        const features = [
+          {
+            type: "Feature",
+            properties: {},
+            geometry: { type: "Point", coordinates: [gpsUbicacion.lon, gpsUbicacion.lat] },
+          },
+        ];
+        if (gpsRadioKm < 9999) {
+          features.push({
+            type: "Feature",
+            properties: {},
+            geometry: {
+              type: "Polygon",
+              coordinates: [crearCirculoGeoJSON(gpsUbicacion.lat, gpsUbicacion.lon, gpsRadioKm)],
+            },
+          });
+        }
+        map.getSource("gps-usuario").setData({ type: "FeatureCollection", features });
+      }
+    }
+
+    function desactivarGps() {
+      gpsUbicacion = null;
+      actualizarCapaGps();
+      aplicarFiltros();
+    }
+
+    document.getElementById("btnGpsCerca").addEventListener("click", () => {
+      if (gpsUbicacion) {
+        desactivarGps();
+        return;
+      }
+      if (!navigator.geolocation) {
+        alert("Tu navegador no soporta geolocalización GPS.");
+        return;
+      }
+      const btn = document.getElementById("btnGpsCerca");
+      const txtPrev = btn.textContent;
+      btn.textContent = "📡 Ubicando...";
+      btn.disabled = true;
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          btn.textContent = txtPrev;
+          btn.disabled = false;
+          gpsUbicacion = {
+            lat: pos.coords.latitude,
+            lon: pos.coords.longitude,
+          };
+          gpsRadioKm = Number(document.getElementById("gpsRadioKm").value || 5);
+          actualizarCapaGps();
+          aplicarFiltros();
+          activarPestana("paneExplorar");
+          map.flyTo({
+            center: [gpsUbicacion.lon, gpsUbicacion.lat],
+            zoom: 13,
+            pitch: vista3D ? 42 : 0,
+            duration: 1000,
+          });
+        },
+        (err) => {
+          btn.textContent = txtPrev;
+          btn.disabled = false;
+          alert("No se pudo obtener tu ubicación GPS. Asegúrate de dar permiso de ubicación en el navegador.");
+        },
+        { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 }
+      );
+    });
+
+    document.getElementById("gpsRadioKm").addEventListener("change", (e) => {
+      gpsRadioKm = Number(e.target.value || 5);
+      actualizarCapaGps();
+      aplicarFiltros();
+    });
+
+    document.getElementById("btnCerrarGps").addEventListener("click", desactivarGps);
 
     document.getElementById("btnGlobo").addEventListener("click", () => {
       map.flyTo({ center: GUARICO_CENTER_LONLAT, zoom: 2.1, pitch: 15, bearing: 0, duration: 1200 });
@@ -3479,7 +3669,7 @@ ${foldersXml.join("\n")}
       const fMun = elMunicipio.value;
       const fPar = elParroquia.value;
 
-      const filtrados = datosGlobales.registros.filter((r) => {
+      let filtrados = datosGlobales.registros.filter((r) => {
         if (fSec && r.sector !== fSec) return false;
         if (fEst === "DUP") {
           if (!r.es_duplicado) return false;
@@ -3494,6 +3684,18 @@ ${foldersXml.join("\n")}
         }
         return true;
       });
+
+      if (gpsUbicacion) {
+        filtrados = filtrados
+          .map((r) => {
+            const d = (r.lat !== null && r.lon !== null)
+              ? haversineKm(gpsUbicacion.lat, gpsUbicacion.lon, r.lat, r.lon)
+              : null;
+            return { ...r, _distGpsKm: d };
+          })
+          .filter((r) => gpsRadioKm >= 9999 || (r._distGpsKm !== null && r._distGpsKm <= gpsRadioKm))
+          .sort((a, b) => (a._distGpsKm ?? 99999) - (b._distGpsKm ?? 99999));
+      }
 
       registrosFiltradosActuales = filtrados;
       actualizarEtiquetasExportacion();
@@ -3549,10 +3751,15 @@ ${foldersXml.join("\n")}
         const emoji = (SECTOR_ESTILOS[r.sector] && SECTOR_ESTILOS[r.sector].emoji) || "📌";
         const sinCoord = r.lat === null || r.lon === null ? "<span>• ⚠️ Sin coord.</span>" : "";
         const dupBadge = r.es_duplicado ? `<span class="badge-dup" title="${xmlEscape(r.duplicado_info)}">DUP</span>` : "";
+        let distBadge = "";
+        if (gpsUbicacion && typeof r._distGpsKm === "number") {
+          const dTxt = r._distGpsKm < 1 ? `${Math.round(r._distGpsKm * 1000)} m` : `${r._distGpsKm.toFixed(1)} km`;
+          distBadge = `<span class="badge-dist">📍 ${dTxt}</span>`;
+        }
         return `
           <div class="record-item ${esSi ? "si" : "no"}" data-id="${xmlEscape(r.id)}">
             <div class="rec-top">
-              <div class="rec-name">${xmlEscape(r.nombre)}${dupBadge}</div>
+              <div class="rec-name">${xmlEscape(r.nombre)}${dupBadge}${distBadge}</div>
               <span class="badge ${esSi ? "badge-si" : "badge-no"}">${esSi ? "SÍ" : "NO"}</span>
             </div>
             <div class="rec-meta">
@@ -3892,6 +4099,15 @@ ${foldersXml.join("\n")}
     });
 
     function cargarDatosEnUI(payload, modoEstado = "dirty") {
+      // Normalizar sectores heredados para no mostrar nombres de municipios/hojas como sector
+      if (payload && Array.isArray(payload.registros)) {
+        for (const r of payload.registros) {
+          if (!SECTORES_PRINCIPALES.includes(r.sector)) {
+            r.sector = normalizarSector(r.sector, normalizarSector(r.nombre, "Instituciones"));
+          }
+        }
+      }
+
       datosGlobales = payload;
       const tieneDatos = payload.registros && payload.registros.length > 0;
       elBtnKmz.disabled = !tieneDatos;
@@ -3904,17 +4120,16 @@ ${foldersXml.join("\n")}
         ? `${payload.resumen.total} puntos • ${payload.resumen.porcentaje_valido}% válidos`
         : "Centro de Control Satelital 3D";
 
-      const todosSectores = Array.from(new Set([...SECTORES_PRINCIPALES, ...(payload.sectores || [])]));
       const prevSec = elSector.value;
       elSector.innerHTML = `<option value="">🌐 Todos los sectores</option>`;
-      for (const s of todosSectores) {
+      for (const s of SECTORES_PRINCIPALES) {
         const emoji = (SECTOR_ESTILOS[s] && SECTOR_ESTILOS[s].emoji) || "📌";
         const opt = document.createElement("option");
         opt.value = s;
         opt.textContent = `${emoji} ${s}`;
         elSector.appendChild(opt);
       }
-      if (todosSectores.includes(prevSec)) elSector.value = prevSec;
+      if (SECTORES_PRINCIPALES.includes(prevSec)) elSector.value = prevSec;
 
       poblarSelect(elMunicipio, payload.municipios_con_datos || [], "🏛️ Todos los municipios");
       actualizarOpcionesParroquia();

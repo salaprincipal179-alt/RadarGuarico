@@ -402,18 +402,18 @@ SECTOR_ESTILOS: Dict[str, Dict[str, str]] = {
 }
 
 SECTOR_CANONICAL_KEYWORDS: Tuple[Tuple[str, Tuple[str, ...]], ...] = (
-    ("Agua", ("agua", "aguas", "hidroven", "hidropaez", "hidrolog", "acueducto", "pozo")),
-    ("Alimentación", ("alimentacion", "clap", "mercal", "pdval", "cnae", "casa de alimentacion", "bodega")),
-    ("Educación", ("educacion", "escuela", "liceo", "plantel", "universidad", "simoncito")),
+    ("Agua", ("agua", "aguas", "hidroven", "hidropaez", "hidrolog", "acueducto", "pozo", "potabilizadora")),
+    ("Alimentación", ("alimentacion", "alimentos", "clap", "mercal", "pdval", "cnae", "casa de alimentacion", "bodega")),
+    ("Educación", ("educacion", "escuela", "liceo", "plantel", "universidad", "simoncito", "colegio", "preescolar")),
     ("Comunicación", ("comunicacion", "emisora", "emisoras", "radio", "televisora", "medios", "prensa")),
-    ("Estaciones de Gasolina", ("gasolina", "combustible", "estacion de servicio", "bomba", "pdv", "surtidor")),
+    ("Estaciones de Gasolina", ("gasolina", "combustible", "estacion de servicio", "estacion de gasolina", "bomba", "pdv", "surtidor", "e s ")),
     ("Transporte", ("transporte", "terminal", "transguarico", "parada", "vialidad", "aeropuerto")),
-    ("Deportes", ("deporte", "deportes", "cancha", "estadio", "gimnasio", "polideportivo")),
-    ("Salud", ("salud", "hospital", "cdi", "ambulatorio", "clinica", "consultorio", "asic")),
+    ("Deportes", ("deporte", "deportes", "irdebg", "cancha", "estadio", "gimnasio", "polideportivo", "complejo deportivo")),
+    ("Salud", ("salud", "hospital", "cdi", "ambulatorio", "clinica", "consultorio", "asic", "sri", "cat")),
     ("Energía", ("energia", "electricidad", "corpoelec", "subestacion", "gas")),
-    ("Seguridad", ("seguridad", "policia", "cuadrante", "proteccion civil", "bombero")),
+    ("Seguridad", ("seguridad", "policia", "cuadrante", "proteccion civil", "bombero", "gnb", "cicpc")),
     ("Vivienda", ("vivienda", "urbanismo", "gmvv", "obra", "infraestructura")),
-    ("Cultura", ("cultura", "fundaculgua", "ateneo", "patrimonio")),
+    ("Cultura", ("cultura", "fundaculgua", "ateneo", "patrimonio", "museo")),
     ("Instituciones", ("caracterizacion", "institucion", "instituciones")),
 )
 
@@ -442,16 +442,15 @@ def normalizar_clave(texto: str) -> str:
     return re.sub(r"\s+", " ", t).strip()
 
 
-def normalizar_sector(nombre_bruto: str, fallback: str = "General") -> str:
-    """Mapea un nombre de archivo, hoja o columna a un sector unificado."""
+def normalizar_sector(nombre_bruto: str, fallback: str = "Instituciones") -> str:
+    """Mapea un nombre de archivo, hoja o columna únicamente a un sector principal conocido."""
     clave = normalizar_clave(nombre_bruto)
     if not clave:
         return fallback
     for canonico, kws in SECTOR_CANONICAL_KEYWORDS:
         if any(kw in clave for kw in kws):
             return canonico
-    limpio = limpiar_texto(nombre_bruto)
-    return limpio.title() if limpio else fallback
+    return fallback
 
 
 def normalizar_municipio(valor: Any) -> Tuple[str, Optional[MunicipioRef]]:
@@ -1206,7 +1205,7 @@ def procesar_archivo_excel(ruta_xlsx: Path) -> Tuple[List[Dict[str, Any]], Path]
     """
     wb = openpyxl.load_workbook(ruta_xlsx, data_only=True)
     registros_archivo: List[Dict[str, Any]] = []
-    sector_archivo = normalizar_sector(ruta_xlsx.stem, fallback="General")
+    sector_archivo = normalizar_sector(ruta_xlsx.stem, fallback="Instituciones")
     hojas_procesadas = 0
 
     for sheet_name in wb.sheetnames:
@@ -1298,6 +1297,8 @@ def procesar_archivo_excel(ruta_xlsx: Path) -> Tuple[List[Dict[str, Any]], Path]
             telefono = get_val("telefono")
             sector_celda = get_val("sector")
             sector_final = normalizar_sector(sector_celda, fallback=sector_hoja) if sector_celda else sector_hoja
+            if sector_final in {"General", "Instituciones"} and nombre_inst:
+                sector_final = normalizar_sector(nombre_inst, fallback=sector_final)
 
             lat_raw = ws.cell(r, col_roles["latitud"]).value if "latitud" in col_roles else None
             lon_raw = ws.cell(r, col_roles["longitud"]).value if "longitud" in col_roles else None
