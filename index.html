@@ -1444,13 +1444,13 @@
         <div class="pane-scroll">
           <div class="panel-section">
             <div class="section-title">Cargar Excel o Respaldo</div>
-            <div id="uploadZone" class="upload-zone" style="margin:0;" title="Haz clic o arrastra archivos .xlsx o respaldos .json">
-              <div class="upload-title">📂 Arrastra tus Excel (.xlsx) o respaldo</div>
-              <div class="upload-sub">Soporta múltiples hojas, DMS, UTM y Google Maps</div>
-              <input type="file" id="fileInput" accept=".xlsx,.xls,.json" multiple style="display:none;" />
+            <div id="uploadZone" class="upload-zone" style="margin:0;" title="Haz clic o arrastra archivos .xlsx, .kml, .kmz o respaldos .json">
+              <div class="upload-title">📂 Arrastra Excel (.xlsx), KML/KMZ o respaldo</div>
+              <div class="upload-sub">Soporta Excel (hojas, DMS, UTM, Maps), KML/KMZ (puntos y polígonos)</div>
+              <input type="file" id="fileInput" accept=".xlsx,.xls,.kml,.kmz,.json" multiple style="display:none;" />
             </div>
             <div class="upload-actions" style="padding:0;">
-              <button id="btnReprocesar" class="btn-mini" type="button" style="display:none;" title="Volver a leer todos los Excel de entradas/">↻ Reprocesar</button>
+              <button id="btnReprocesar" class="btn-mini" type="button" style="display:none;" title="Volver a leer todos los archivos de entradas/">↻ Reprocesar</button>
               <button id="btnEjemplo" class="btn-mini" type="button">✨ Ejemplo</button>
               <button id="btnLimpiarTodo" class="btn-mini danger" type="button">🗑️ Limpiar</button>
             </div>
@@ -3106,6 +3106,28 @@ ${foldersXml.join("\n")}
         paint: { "circle-radius": 4, "circle-color": "#38bdf8", "circle-stroke-width": 1, "circle-stroke-color": "#0ea5e9" },
       });
 
+      map.addSource("kml-geometrias", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+      map.addLayer({
+        id: "kml-fill",
+        type: "fill",
+        source: "kml-geometrias",
+        filter: ["any", ["==", ["geometry-type"], "Polygon"], ["==", ["geometry-type"], "MultiPolygon"]],
+        paint: {
+          "fill-color": ["get", "color"],
+          "fill-opacity": 0.28,
+        },
+      });
+      map.addLayer({
+        id: "kml-line",
+        type: "line",
+        source: "kml-geometrias",
+        paint: {
+          "line-color": ["get", "color"],
+          "line-width": 2,
+          "line-opacity": 0.9,
+        },
+      });
+
       map.addSource("puntos-cluster", {
         type: "geojson",
         data: { type: "FeatureCollection", features: [] },
@@ -3231,6 +3253,8 @@ ${foldersXml.join("\n")}
 
       map.on("click", "unclustered-point", handlePointClick);
       map.on("click", "raw-point", handlePointClick);
+      map.on("click", "kml-fill", handlePointClick);
+      map.on("click", "kml-line", handlePointClick);
 
       map.on("click", "zonas-fill", (e) => {
         if (modoUbicarRegistroId || !mostrarZonas) return;
@@ -3241,7 +3265,7 @@ ${foldersXml.join("\n")}
         aplicarFiltros();
       });
 
-      ["clusters", "unclustered-point", "raw-point"].forEach((lyr) => {
+      ["clusters", "unclustered-point", "raw-point", "kml-fill", "kml-line"].forEach((lyr) => {
         map.on("mouseenter", lyr, () => { if (!modoUbicarRegistroId) map.getCanvas().style.cursor = "pointer"; });
         map.on("mouseleave", lyr, () => { if (!modoUbicarRegistroId) map.getCanvas().style.cursor = ""; });
       });
@@ -3714,12 +3738,24 @@ ${foldersXml.join("\n")}
       let enMapa = 0;
       const estilos = datosGlobales.estilos_sectores || {};
       const features = [];
+      const kmlFeatures = [];
       for (const r of filtrados) {
         registrosById.set(r.id, r);
+        if (r.geometria && r.geometria.type && r.geometria.coordinates) {
+          const geomColor = r.color_hex || estilos[r.sector] || "#38bdf8";
+          kmlFeatures.push({
+            type: "Feature",
+            properties: {
+              id: r.id,
+              color: geomColor,
+            },
+            geometry: r.geometria,
+          });
+        }
         if (r.lat !== null && r.lon !== null && Math.abs(r.lat) <= 90 && Math.abs(r.lon) <= 180) {
           enMapa++;
           const esSi = r.coincide_municipio === "SÍ";
-          const fillColor = colorMode === "estado" ? (esSi ? "#16a34a" : "#dc2626") : (estilos[r.sector] || "#38bdf8");
+          const fillColor = colorMode === "estado" ? (esSi ? "#16a34a" : "#dc2626") : (r.color_hex || estilos[r.sector] || "#38bdf8");
           const strokeColor = colorMode === "sector" && !esSi ? "#ef4444" : (r.es_duplicado ? "#fbbf24" : "#ffffff");
           const iconName = `pin|${r.sector}|${fillColor}|${strokeColor}`;
           features.push({
@@ -3737,6 +3773,9 @@ ${foldersXml.join("\n")}
         const fc = { type: "FeatureCollection", features };
         map.getSource("puntos-cluster").setData(fc);
         map.getSource("puntos-raw").setData(fc);
+      }
+      if (mapaListo && map.getSource("kml-geometrias")) {
+        map.getSource("kml-geometrias").setData({ type: "FeatureCollection", features: kmlFeatures });
       }
 
       elContLista.textContent = `${total} registro(s) encontrado(s)`;
@@ -4159,12 +4198,223 @@ ${foldersXml.join("\n")}
     }
 
     // =========================================================================
-    // 6. SUBIDA DE ARCHIVOS EXCEL O RESPALDO JSON (SIN COMANDOS)
+    // 6. SUBIDA DE ARCHIVOS EXCEL, KML/KMZ O RESPALDO JSON (SIN COMANDOS)
     // =========================================================================
+    function kmlColorAHex(kmlColor) {
+      const c = String(kmlColor || "").trim().replace(/^#/, "");
+      if (c.length === 8) return `#${c.slice(6, 8)}${c.slice(4, 6)}${c.slice(2, 4)}`.toLowerCase();
+      if (c.length === 6) return `#${c.slice(4, 6)}${c.slice(2, 4)}${c.slice(0, 2)}`.toLowerCase();
+      return null;
+    }
+
+    function parsearCoordsKmlCliente(texto) {
+      const pts = [];
+      for (const tok of String(texto || "").trim().split(/\s+/)) {
+        if (!tok) continue;
+        const p = tok.split(",");
+        if (p.length >= 2) {
+          const lon = parseFloat(p[0]);
+          const lat = parseFloat(p[1]);
+          if (Number.isFinite(lon) && Number.isFinite(lat) && Math.abs(lon) <= 180 && Math.abs(lat) <= 90) {
+            pts.push([Number(lon.toFixed(6)), Number(lat.toFixed(6))]);
+          }
+        }
+      }
+      return pts;
+    }
+
+    function extraerGeometriaKmlCliente(pm) {
+      const leerPoly = (polyEl) => {
+        const outer = polyEl.querySelector("outerBoundaryIs > LinearRing > coordinates");
+        if (!outer) return null;
+        const ext = parsearCoordsKmlCliente(outer.textContent);
+        if (ext.length < 3) return null;
+        if (ext[0][0] !== ext[ext.length - 1][0] || ext[0][1] !== ext[ext.length - 1][1]) ext.push(ext[0]);
+        const rings = [ext];
+        polyEl.querySelectorAll("innerBoundaryIs > LinearRing > coordinates").forEach((inn) => {
+          const pts = parsearCoordsKmlCliente(inn.textContent);
+          if (pts.length >= 3) {
+            if (pts[0][0] !== pts[pts.length - 1][0] || pts[0][1] !== pts[pts.length - 1][1]) pts.push(pts[0]);
+            rings.push(pts);
+          }
+        });
+        return rings;
+      };
+      const centroide = (ring) => {
+        const pts = ring.length > 1 ? ring.slice(0, -1) : ring;
+        const lon = pts.reduce((a, p) => a + p[0], 0) / pts.length;
+        const lat = pts.reduce((a, p) => a + p[1], 0) / pts.length;
+        return { lat, lon };
+      };
+
+      const directPt = Array.from(pm.children).find((c) => c.localName === "Point");
+      if (directPt) {
+        const coords = directPt.querySelector("coordinates");
+        const pts = coords ? parsearCoordsKmlCliente(coords.textContent) : [];
+        if (pts.length) return { lat: pts[0][1], lon: pts[0][0], geometria: null };
+      }
+      const directPoly = Array.from(pm.children).find((c) => c.localName === "Polygon");
+      if (directPoly) {
+        const rings = leerPoly(directPoly);
+        if (rings) {
+          const { lat, lon } = centroide(rings[0]);
+          return { lat, lon, geometria: { type: "Polygon", coordinates: rings } };
+        }
+      }
+      const directLine = Array.from(pm.children).find((c) => c.localName === "LineString");
+      if (directLine) {
+        const coords = directLine.querySelector("coordinates");
+        const pts = coords ? parsearCoordsKmlCliente(coords.textContent) : [];
+        if (pts.length) {
+          const mid = pts[Math.floor(pts.length / 2)];
+          return { lat: mid[1], lon: mid[0], geometria: { type: "LineString", coordinates: pts } };
+        }
+      }
+      const mg = Array.from(pm.children).find((c) => c.localName === "MultiGeometry");
+      if (mg) {
+        const polys = [];
+        mg.querySelectorAll("Polygon").forEach((p) => {
+          const rings = leerPoly(p);
+          if (rings) polys.push(rings);
+        });
+        if (polys.length) {
+          const { lat, lon } = centroide(polys[0][0]);
+          return {
+            lat,
+            lon,
+            geometria: polys.length === 1
+              ? { type: "Polygon", coordinates: polys[0] }
+              : { type: "MultiPolygon", coordinates: polys },
+          };
+        }
+        const pt = mg.querySelector("Point > coordinates");
+        if (pt) {
+          const pts = parsearCoordsKmlCliente(pt.textContent);
+          if (pts.length) return { lat: pts[0][1], lon: pts[0][0], geometria: null };
+        }
+      }
+      return { lat: null, lon: null, geometria: null };
+    }
+
+    function procesarKmlCliente(nombreArchivo, textoKml) {
+      const parser = new DOMParser();
+      const xml = parser.parseFromString(textoKml, "application/xml");
+      if (xml.querySelector("parsererror")) {
+        throw new Error(`El archivo ${nombreArchivo} no es un KML XML válido.`);
+      }
+
+      const schemaFields = new Map();
+      xml.querySelectorAll("SimpleField").forEach((sf) => {
+        const fname = sf.getAttribute("name") || "";
+        const dn = sf.querySelector("displayName")?.textContent?.trim() || fname;
+        if (fname) schemaFields.set(fname, dn);
+      });
+
+      const styleColors = new Map();
+      xml.querySelectorAll("Style[id]").forEach((st) => {
+        const sid = st.getAttribute("id");
+        const colTxt =
+          st.querySelector("LineStyle > color")?.textContent ||
+          st.querySelector("PolyStyle > color")?.textContent ||
+          st.querySelector("IconStyle > color")?.textContent ||
+          "";
+        const hex = kmlColorAHex(colTxt);
+        if (sid && hex) styleColors.set(sid, hex);
+      });
+
+      const styleMapColors = new Map();
+      xml.querySelectorAll("StyleMap[id]").forEach((sm) => {
+        const smId = sm.getAttribute("id");
+        sm.querySelectorAll("Pair").forEach((pair) => {
+          if (pair.querySelector("key")?.textContent?.trim() === "normal") {
+            const target = (pair.querySelector("styleUrl")?.textContent || "").trim().replace(/^#/, "");
+            if (styleColors.has(target)) styleMapColors.set(smId, styleColors.get(target));
+          }
+        });
+      });
+
+      const stem = nombreArchivo.replace(/\.(kml|kmz)$/i, "");
+      const registros = [];
+      let idx = 0;
+
+      const recorrer = (nodo, carpeta) => {
+        Array.from(nodo.children).forEach((ch) => {
+          if (ch.localName === "Folder" || ch.localName === "Document") {
+            const subNombre = Array.from(ch.children).find((x) => x.localName === "name")?.textContent?.trim() || carpeta;
+            recorrer(ch, subNombre);
+          } else if (ch.localName === "Placemark") {
+            idx++;
+            const nombre = limpiarTexto(Array.from(ch.children).find((x) => x.localName === "name")?.textContent || "");
+            const meta = {};
+            ch.querySelectorAll("SimpleData").forEach((sd) => {
+              const k = sd.getAttribute("name") || "";
+              const label = schemaFields.get(k) || k;
+              if (sd.textContent?.trim()) {
+                meta[label.toLowerCase()] = sd.textContent.trim();
+                meta[k.toLowerCase()] = sd.textContent.trim();
+              }
+            });
+            ch.querySelectorAll("Data").forEach((dt) => {
+              const k = dt.getAttribute("name") || "";
+              const v = dt.querySelector("value")?.textContent?.trim() || "";
+              if (k && v) meta[k.toLowerCase()] = v;
+            });
+            const pick = (...keys) => {
+              for (const k of keys) {
+                if (meta[k.toLowerCase()]) return meta[k.toLowerCase()];
+              }
+              return "";
+            };
+
+            const munOrig = pick("MUNICIPIO", "nom_munici", "Municipio");
+            const { norm: munNorm, ref: munRef } = normalizarMunicipioCliente(munOrig);
+            const parroquia = pick("PARROQUIA", "nom_parroq", "Parroquia (PDF)", "Parroquia");
+            const comunidad = pick("CoMUNA Y CIRCUITO", "Comuna y Circuito (Excel)", "comuna", "COMUNA", "circuito");
+            const responsable = pick("VOCERO", "NOM VOC", "nombre", "Responsable");
+            const telefono = pick("TLF_VOCERO", "TEL VOC", "telefono", "Telefono");
+            const sectorBruto = pick("sector", "Tipo CC (Excel)", "TIPO CONSEJO COMUNAL") || carpeta || "Comunas";
+            const sector = normalizarSectorCliente(sectorBruto, (carpeta + nombre).toLowerCase().includes("comun") ? "Comunas" : "Instituciones");
+
+            const { lat, lon, geometria } = extraerGeometriaKmlCliente(ch);
+            const val = validarCoordenadaCliente(lat, lon, munRef, munOrig, ["KML"]);
+            const styleId = (Array.from(ch.children).find((x) => x.localName === "styleUrl")?.textContent || "").trim().replace(/^#/, "");
+            const colorHex = styleMapColors.get(styleId) || styleColors.get(styleId) || null;
+
+            const reg = {
+              id: `${stem}_kml_${idx}`,
+              archivo_origen: nombreArchivo,
+              hoja: carpeta || "KML",
+              fila: idx,
+              sector,
+              nombre: nombre || `Elemento KML #${idx}`,
+              municipio: munNorm || munOrig || "Sin especificar",
+              municipio_original: munOrig,
+              municipio_detectado: val.mun_detectado,
+              parroquia: parroquia || "Sin especificar",
+              comunidad,
+              responsable,
+              telefono,
+              lat: lat !== null ? Number(lat.toFixed(6)) : null,
+              lon: lon !== null ? Number(lon.toFixed(6)) : null,
+              distancia_km: val.distancia_km,
+              coincide_municipio: val.coincide,
+              diagnostico: val.diagnostico,
+            };
+            if (colorHex) reg.color_hex = colorHex;
+            if (geometria) reg.geometria = geometria;
+            registros.push(reg);
+          }
+        });
+      };
+
+      recorrer(xml.documentElement, stem);
+      return registros;
+    }
+
     async function manejarArchivosExcel(fileList) {
       const allFiles = Array.from(fileList);
       const jsonFiles = allFiles.filter((f) => /\.json$/i.test(f.name));
-      const files = allFiles.filter((f) => /\.(xlsx|xls)$/i.test(f.name));
+      const files = allFiles.filter((f) => /\.(xlsx|xls|kml|kmz)$/i.test(f.name));
 
       if (jsonFiles.length && !files.length) {
         try {
@@ -4183,7 +4433,7 @@ ${foldersXml.join("\n")}
       }
 
       if (!files.length) {
-        alert("Por favor selecciona archivos Excel (.xlsx, .xls) o un respaldo (.json).");
+        alert("Por favor selecciona archivos Excel (.xlsx, .xls), KML/KMZ (.kml, .kmz) o un respaldo (.json).");
         return;
       }
 
@@ -4205,16 +4455,31 @@ ${foldersXml.join("\n")}
         }
       }
 
-      if (typeof XLSX === "undefined") {
-        alert("No se pudo cargar el lector de Excel. Verifica tu conexión a internet.");
-        return;
-      }
-
       const nuevos = [];
       for (const file of files) {
-        const buf = await file.arrayBuffer();
-        const regs = procesarWorkbookCliente(file.name, buf);
-        nuevos.push(...regs);
+        if (/\.kml$/i.test(file.name)) {
+          const texto = await file.text();
+          nuevos.push(...procesarKmlCliente(file.name, texto));
+        } else if (/\.kmz$/i.test(file.name)) {
+          if (typeof JSZip === "undefined") {
+            alert("No se pudo cargar el lector de KMZ. Verifica tu conexión a internet.");
+            return;
+          }
+          const zip = await JSZip.loadAsync(await file.arrayBuffer());
+          const kmlEntry = zip.file("doc.kml") || Object.values(zip.files).find((zf) => /\.kml$/i.test(zf.name));
+          if (kmlEntry) {
+            const texto = await kmlEntry.async("string");
+            nuevos.push(...procesarKmlCliente(file.name, texto));
+          }
+        } else {
+          if (typeof XLSX === "undefined") {
+            alert("No se pudo cargar el lector de Excel. Verifica tu conexión a internet.");
+            return;
+          }
+          const buf = await file.arrayBuffer();
+          const regs = procesarWorkbookCliente(file.name, buf);
+          nuevos.push(...regs);
+        }
       }
 
       // Acumular reemplazando archivos del mismo nombre para poder subir por sectores uno a uno

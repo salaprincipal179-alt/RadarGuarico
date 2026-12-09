@@ -19,6 +19,7 @@ import os
 import re
 import unicodedata
 import urllib.parse
+import xml.etree.ElementTree as ET
 import zipfile
 from dataclasses import dataclass
 from datetime import datetime
@@ -1364,6 +1365,309 @@ def procesar_archivo_excel(ruta_xlsx: Path) -> Tuple[List[Dict[str, Any]], Path]
     return (registros_archivo, salida_xlsx)
 
 
+def _kml_color_a_hex(kml_color: str) -> Optional[str]:
+    """Convierte color KML (aabbggrr) a #rrggbb."""
+    c = (kml_color or "").strip().lstrip("#")
+    if len(c) == 8:
+        bb, gg, rr = c[2:4], c[4:6], c[6:8]
+        return f"#{rr}{gg}{bb}".lower()
+    if len(c) == 6:
+        bb, gg, rr = c[0:2], c[2:4], c[4:6]
+        return f"#{rr}{gg}{bb}".lower()
+    return None
+
+
+def _parsear_coords_kml(texto: str) -> List[Tuple[float, float]]:
+    """Convierte texto de <coordinates> KML ('lon,lat[,alt] ...') en lista [(lon, lat)]."""
+    coords: List[Tuple[float, float]] = []
+    for token in (texto or "").strip().split():
+        partes = token.split(",")
+        if len(partes) >= 2:
+            try:
+                lon = float(partes[0])
+                lat = float(partes[1])
+                if -180.0 <= lon <= 180.0 and -90.0 <= lat <= 90.0:
+                    coords.append((lon, lat))
+            except ValueError:
+                continue
+    return coords
+
+
+def _extraer_geometria_kml(
+    elem: ET.Element, kml_ns: str
+) -> Tuple[Optional[float], Optional[float], Optional[Dict[str, Any]]]:
+    """
+    Extrae (lat, lon) representativo y geometría GeoJSON (si es Polygon/LineString/MultiPolygon)
+    de un Placemark o MultiGeometry KML.
+    """
+    tag_pt = f"{{{kml_ns}}}Point"
+    tag_poly = f"{{{kml_ns}}}Polygon"
+    tag_line = f"{{{kml_ns}}}LineString"
+    tag_mg = f"{{{kml_ns}}}MultiGeometry"
+    tag_coords = f"{{{kml_ns}}}coordinates"
+    tag_outer = f"{{{kml_ns}}}outerBoundaryIs"
+    tag_inner = f"{{{kml_ns}}}innerBoundaryIs"
+    tag_ring = f"{{{kml_ns}}}LinearRing"
+
+    def _leer_polygon(poly_el: ET.Element) -> Optional[List[List[List[float]]]]:
+        anillos: List[List[List[float]]] = []
+        outer = poly_el.find(f"{tag_outer}/{tag_ring}/{tag_coords}")
+        if outer is None or not outer.text:
+            return None
+        ext_pts = _parsear_coords_kml(outer.text)
+        if len(ext_pts) < 3:
+            return None
+        if ext_pts[0] != ext_pts[-1]:
+            ext_pts.append(ext_pts[0])
+        anillos.append([[round(x, 6), round(y, 6)] for x, y in ext_pts])
+        for inner_el in poly_el.findall(f"{tag_inner}/{tag_ring}/{tag_coords}"):
+            if inner_el.text:
+                in_pts = _parsear_coords_kml(inner_el.text)
+                if len(in_pts) >= 3:
+                    if in_pts[0] != in_pts[-1]:
+                        in_pts.append(in_pts[0])
+                    anillos.append([[round(x, 6), round(y, 6)] for x, y in in_pts])
+        return anillos
+
+    def _centroide_anillo(ring: List[List[float]]) -> Tuple[float, float]:
+        pts = ring[:-1] if len(ring) > 1 and ring[0] == ring[-1] else ring
+        lon = sum(p[0] for p in pts) / len(pts)
+        lat = sum(p[1] for p in pts) / len(pts)
+        return lat, lon
+
+    # 1. Point directo
+    pt_el = elem.find(tag_pt)
+    if pt_el is not None:
+        c_el = pt_el.find(tag_coords)
+        if c_el is not None and c_el.text:
+            pts = _parsear_coords_kml(c_el.text)
+            if pts:
+                return pts[0][1], pts[0][0], None
+
+    # 2. Polygon directo
+    poly_el = elem.find(tag_poly)
+    if poly_el is not None:
+        anillos = _leer_polygon(poly_el)
+        if anillos:
+            lat, lon = _centroide_anillo(anillos[0])
+            return lat, lon, {"type": "Polygon", "coordinates": anillos}
+
+    # 3. LineString directo
+    line_el = elem.find(tag_line)
+    if line_el is not None:
+        c_el = line_el.find(tag_coords)
+        if c_el is not None and c_el.text:
+            pts = _parsear_coords_kml(c_el.text)
+            if pts:
+                mid = pts[len(pts) // 2]
+                return mid[1], mid[0], {
+                    "type": "LineString",
+                    "coordinates": [[round(x, 6), round(y, 6)] for x, y in pts],
+                }
+
+    # 4. MultiGeometry
+    mg_el = elem.find(tag_mg)
+    if mg_el is not None:
+        polys = []
+        for sub_poly in mg_el.findall(f".//{tag_poly}"):
+            anillos = _leer_polygon(sub_poly)
+            if anillos:
+                polys.append(anillos)
+        if polys:
+            lat, lon = _centroide_anillo(polys[0][0])
+            geom = (
+                {"type": "Polygon", "coordinates": polys[0]}
+                if len(polys) == 1
+                else {"type": "MultiPolygon", "coordinates": polys}
+            )
+            return lat, lon, geom
+
+        sub_line = mg_el.find(f".//{tag_line}/{tag_coords}")
+        if sub_line is not None and sub_line.text:
+            pts = _parsear_coords_kml(sub_line.text)
+            if pts:
+                mid = pts[len(pts) // 2]
+                return mid[1], mid[0], {
+                    "type": "LineString",
+                    "coordinates": [[round(x, 6), round(y, 6)] for x, y in pts],
+                }
+
+        sub_pt = mg_el.find(f".//{tag_pt}/{tag_coords}")
+        if sub_pt is not None and sub_pt.text:
+            pts = _parsear_coords_kml(sub_pt.text)
+            if pts:
+                return pts[0][1], pts[0][0], None
+
+    return None, None, None
+
+
+def procesar_archivo_kml(ruta_kml: Path) -> Tuple[List[Dict[str, Any]], Optional[Path]]:
+    """
+    Lee un archivo .kml (o .kmz) desde entradas/, extrae todos los Placemark
+    (puntos, polígonos y líneas), audita cada coordenada contra los municipios
+    de Guárico y devuelve (registros, ruta_excel_auditado).
+    """
+    if ruta_kml.suffix.lower() == ".kmz":
+        with zipfile.ZipFile(ruta_kml, "r") as zf:
+            kml_names = [n for n in zf.namelist() if n.lower().endswith(".kml")]
+            if not kml_names:
+                return [], None
+            target = "doc.kml" if "doc.kml" in kml_names else kml_names[0]
+            xml_bytes = zf.read(target)
+        root = ET.fromstring(xml_bytes)
+    else:
+        tree = ET.parse(ruta_kml)
+        root = tree.getroot()
+
+    # Detectar namespace KML (2.2 u otro)
+    kml_ns = "http://www.opengis.net/kml/2.2"
+    if root.tag.startswith("{"):
+        kml_ns = root.tag[1:].split("}")[0]
+
+    def q(tag: str) -> str:
+        return f"{{{kml_ns}}}{tag}"
+
+    doc = root.find(q("Document"))
+    contenedor = doc if doc is not None else root
+
+    # Mapas de Schema (COLxxx -> displayName)
+    schema_fields: Dict[str, str] = {}
+    for sf in contenedor.findall(f".//{q('SimpleField')}"):
+        fname = sf.attrib.get("name", "")
+        dn = sf.findtext(q("displayName")) or fname
+        if fname:
+            schema_fields[fname] = dn
+
+    # Mapas de estilos -> color hex
+    style_colors: Dict[str, str] = {}
+    for st in contenedor.findall(f".//{q('Style')}"):
+        sid = st.attrib.get("id", "")
+        if not sid:
+            continue
+        col_txt = (
+            st.findtext(f"{q('LineStyle')}/{q('color')}")
+            or st.findtext(f"{q('PolyStyle')}/{q('color')}")
+            or st.findtext(f"{q('IconStyle')}/{q('color')}")
+        )
+        hex_c = _kml_color_a_hex(col_txt or "")
+        if hex_c:
+            style_colors[sid] = hex_c
+
+    stylemap_colors: Dict[str, str] = {}
+    for sm in contenedor.findall(f".//{q('StyleMap')}"):
+        sm_id = sm.attrib.get("id", "")
+        if not sm_id:
+            continue
+        for pair in sm.findall(q("Pair")):
+            if pair.findtext(q("key")) == "normal":
+                target_id = (pair.findtext(q("styleUrl")) or "").lstrip("#")
+                if target_id in style_colors:
+                    stylemap_colors[sm_id] = style_colors[target_id]
+                    break
+
+    registros: List[Dict[str, Any]] = []
+    idx_pm = 0
+
+    def recorrer(nodo: ET.Element, carpeta_actual: str) -> None:
+        nonlocal idx_pm
+        for sub in nodo.findall(q("Folder")):
+            sub_nombre = (sub.findtext(q("name")) or "").strip()
+            siguiente = sub_nombre or carpeta_actual
+            recorrer(sub, siguiente)
+
+        for pm in nodo.findall(q("Placemark")):
+            idx_pm += 1
+            nombre = limpiar_texto(pm.findtext(q("name")) or "")
+            desc = (pm.findtext(q("description")) or "").strip()
+
+            # ExtendedData (SimpleData y Data)
+            meta: Dict[str, str] = {}
+            for sd in pm.findall(f".//{q('SimpleData')}"):
+                k = sd.attrib.get("name", "")
+                label = schema_fields.get(k, k)
+                if sd.text:
+                    meta[label] = sd.text.strip()
+                    meta[k] = sd.text.strip()
+            for dt in pm.findall(f".//{q('Data')}"):
+                k = dt.attrib.get("name", "")
+                v = dt.findtext(q("value")) or ""
+                if k and v.strip():
+                    meta[k] = v.strip()
+
+            def _pick(*keys: str) -> str:
+                for k in keys:
+                    for mk, mv in meta.items():
+                        if mk.lower() == k.lower() and mv:
+                            return mv
+                return ""
+
+            mun_orig = _pick("MUNICIPIO", "nom_munici", "Municipio")
+            mun_norm, mun_ref = normalizar_municipio(mun_orig)
+            parroquia = _pick("PARROQUIA", "nom_parroq", "Parroquia (PDF)", "Parroquia")
+            comunidad = _pick(
+                "CoMUNA Y CIRCUITO",
+                "Comuna y Circuito (Excel)",
+                "comuna",
+                "COMUNA",
+                "circuito",
+                "CIRCUITO",
+            )
+            responsable = _pick("VOCERO", "NOM VOC", "nombre", "Responsable")
+            telefono = _pick("TLF_VOCERO", "TEL VOC", "telefono", "Telefono")
+            sector_bruto = _pick("sector", "SECTOR", "Tipo CC (Excel)", "TIPO CONSEJO COMUNAL")
+            if not sector_bruto:
+                sector_bruto = carpeta_actual or "Comunas"
+            sector_final = normalizar_sector(sector_bruto, fallback="Comunas" if "comun" in (carpeta_actual + nombre).lower() else "Instituciones")
+
+            lat, lon, geometria = _extraer_geometria_kml(pm, kml_ns)
+            coincide, diagnostico, dist_km, mun_detectado = validar_coordenada(
+                lat=lat,
+                lon=lon,
+                mun_ref=mun_ref,
+                mun_bruto=mun_orig,
+                notas=["KML"],
+            )
+
+            style_id = (pm.findtext(q("styleUrl")) or "").lstrip("#")
+            color_hex = stylemap_colors.get(style_id) or style_colors.get(style_id)
+
+            reg: Dict[str, Any] = {
+                "id": f"{ruta_kml.stem}_kml_{idx_pm}",
+                "archivo_origen": ruta_kml.name,
+                "hoja": carpeta_actual or "KML",
+                "fila": idx_pm,
+                "sector": sector_final,
+                "nombre": nombre or f"Elemento KML #{idx_pm}",
+                "municipio": mun_norm or mun_orig or "Sin especificar",
+                "municipio_original": mun_orig,
+                "municipio_detectado": mun_detectado,
+                "parroquia": parroquia.title() if parroquia else "Sin especificar",
+                "comunidad": comunidad,
+                "responsable": responsable.title() if responsable else "",
+                "telefono": telefono,
+                "lat": round(lat, 6) if lat is not None else None,
+                "lon": round(lon, 6) if lon is not None else None,
+                "distancia_km": dist_km,
+                "coincide_municipio": coincide,
+                "diagnostico": diagnostico,
+            }
+            if color_hex:
+                reg["color_hex"] = color_hex
+            if geometria is not None:
+                reg["geometria"] = geometria
+            if desc:
+                reg["descripcion_html"] = desc
+            registros.append(reg)
+
+    recorrer(contenedor, ruta_kml.stem)
+
+    salida_xlsx: Optional[Path] = None
+    if registros:
+        salida_xlsx = SALIDAS_DIR / f"{ruta_kml.stem}_auditado.xlsx"
+        generar_excel_consolidado(registros, salida_xlsx)
+    return registros, salida_xlsx
+
+
 def generar_excel_consolidado(registros: List[Dict[str, Any]], destino: Path) -> None:
     """Genera un Excel maestro consolidado con todos los registros y formato condicional."""
     wb = openpyxl.Workbook()
@@ -1623,12 +1927,16 @@ def generar_datos_json(
 
 
 def procesar_todo() -> Dict[str, Any]:
-    """Ejecuta el pipeline completo sobre todos los .xlsx de entradas/."""
+    """Ejecuta el pipeline completo sobre todos los .xlsx, .kml y .kmz de entradas/."""
     ENTRADAS_DIR.mkdir(parents=True, exist_ok=True)
     SALIDAS_DIR.mkdir(parents=True, exist_ok=True)
 
     archivos_entrada = sorted(
-        p for p in ENTRADAS_DIR.glob("*.xlsx") if not p.name.startswith("~$")
+        p
+        for p in ENTRADAS_DIR.iterdir()
+        if p.is_file()
+        and not p.name.startswith("~$")
+        and p.suffix.lower() in {".xlsx", ".kml", ".kmz"}
     )
 
     todos_registros: List[Dict[str, Any]] = []
@@ -1637,9 +1945,12 @@ def procesar_todo() -> Dict[str, Any]:
 
     for ruta in archivos_entrada:
         print(f"Procesando {ruta.name}...")
-        regs, ruta_auditado = procesar_archivo_excel(ruta)
+        if ruta.suffix.lower() in {".kml", ".kmz"}:
+            regs, ruta_auditado = procesar_archivo_kml(ruta)
+        else:
+            regs, ruta_auditado = procesar_archivo_excel(ruta)
         todos_registros.extend(regs)
-        if ruta_auditado.exists():
+        if ruta_auditado is not None and ruta_auditado.exists():
             excel_salidas.append(ruta_auditado.name)
 
     # Excel consolidado

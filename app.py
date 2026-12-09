@@ -274,7 +274,7 @@ def api_datos():
 @app.route("/api/subir", methods=["POST"])
 @requiere_sesion
 def api_subir():
-    """Recibe archivos .xlsx desde la web, los guarda en entradas/ y reprocesa."""
+    """Recibe archivos .xlsx, .kml o .kmz desde la web, los guarda en entradas/ y reprocesa."""
     ENTRADAS_DIR.mkdir(parents=True, exist_ok=True)
     archivos = request.files.getlist("archivos")
     if not archivos:
@@ -283,13 +283,13 @@ def api_subir():
     guardados = []
     for f in archivos:
         nombre = secure_filename(f.filename or "")
-        if not nombre.lower().endswith(".xlsx"):
+        if not nombre.lower().endswith((".xlsx", ".kml", ".kmz")):
             continue
         f.save(ENTRADAS_DIR / nombre)
         guardados.append(nombre)
 
     if not guardados:
-        return jsonify({"ok": False, "error": "Solo se admiten archivos .xlsx."}), 400
+        return jsonify({"ok": False, "error": "Solo se admiten archivos .xlsx, .kml o .kmz."}), 400
 
     datos = procesar.procesar_todo()
     if firebase_store.firebase_activo():
@@ -381,16 +381,17 @@ def descargar_xlsx_principal():
 @requiere_sesion
 def descargar_archivo_especifico(nombre: str):
     nombre_seguro = Path(nombre).name
-    if nombre_seguro != nombre or not (nombre_seguro.endswith(".kmz") or nombre_seguro.endswith(".xlsx")):
+    if nombre_seguro != nombre or not (nombre_seguro.endswith(".kmz") or nombre_seguro.endswith(".kml") or nombre_seguro.endswith(".xlsx")):
         abort(400, description="Nombre de archivo inválido.")
     ruta = SALIDAS_DIR / nombre_seguro
     if not ruta.exists():
         abort(404, description="Archivo no encontrado en salidas/.")
-    mime = (
-        "application/vnd.google-earth.kmz"
-        if nombre_seguro.endswith(".kmz")
-        else "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-    )
+    if nombre_seguro.endswith(".kmz"):
+        mime = "application/vnd.google-earth.kmz"
+    elif nombre_seguro.endswith(".kml"):
+        mime = "application/vnd.google-earth.kml+xml"
+    else:
+        mime = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
     return send_file(ruta, mimetype=mime, as_attachment=True, download_name=nombre_seguro)
 
 
