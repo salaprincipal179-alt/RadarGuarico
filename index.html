@@ -4224,15 +4224,22 @@ ${foldersXml.join("\n")}
     }
 
     function extraerGeometriaKmlCliente(pm) {
+      const porTag = (el, tag) => Array.from(el.getElementsByTagNameNS("*", tag));
+      const primerHijo = (el, tag) => Array.from(el.children).find((c) => c.localName === tag) || null;
       const leerPoly = (polyEl) => {
-        const outer = polyEl.querySelector("outerBoundaryIs > LinearRing > coordinates");
+        const outerWrap = primerHijo(polyEl, "outerBoundaryIs");
+        const outerRing = outerWrap ? primerHijo(outerWrap, "LinearRing") : null;
+        const outer = outerRing ? primerHijo(outerRing, "coordinates") : null;
         if (!outer) return null;
         const ext = parsearCoordsKmlCliente(outer.textContent);
         if (ext.length < 3) return null;
         if (ext[0][0] !== ext[ext.length - 1][0] || ext[0][1] !== ext[ext.length - 1][1]) ext.push(ext[0]);
         const rings = [ext];
-        polyEl.querySelectorAll("innerBoundaryIs > LinearRing > coordinates").forEach((inn) => {
-          const pts = parsearCoordsKmlCliente(inn.textContent);
+        Array.from(polyEl.children).filter((c) => c.localName === "innerBoundaryIs").forEach((inn) => {
+          const r = primerHijo(inn, "LinearRing");
+          const c = r ? primerHijo(r, "coordinates") : null;
+          if (!c) return;
+          const pts = parsearCoordsKmlCliente(c.textContent);
           if (pts.length >= 3) {
             if (pts[0][0] !== pts[pts.length - 1][0] || pts[0][1] !== pts[pts.length - 1][1]) pts.push(pts[0]);
             rings.push(pts);
@@ -4247,13 +4254,13 @@ ${foldersXml.join("\n")}
         return { lat, lon };
       };
 
-      const directPt = Array.from(pm.children).find((c) => c.localName === "Point");
+      const directPt = primerHijo(pm, "Point");
       if (directPt) {
-        const coords = directPt.querySelector("coordinates");
+        const coords = primerHijo(directPt, "coordinates");
         const pts = coords ? parsearCoordsKmlCliente(coords.textContent) : [];
         if (pts.length) return { lat: pts[0][1], lon: pts[0][0], geometria: null };
       }
-      const directPoly = Array.from(pm.children).find((c) => c.localName === "Polygon");
+      const directPoly = primerHijo(pm, "Polygon");
       if (directPoly) {
         const rings = leerPoly(directPoly);
         if (rings) {
@@ -4261,19 +4268,19 @@ ${foldersXml.join("\n")}
           return { lat, lon, geometria: { type: "Polygon", coordinates: rings } };
         }
       }
-      const directLine = Array.from(pm.children).find((c) => c.localName === "LineString");
+      const directLine = primerHijo(pm, "LineString");
       if (directLine) {
-        const coords = directLine.querySelector("coordinates");
+        const coords = primerHijo(directLine, "coordinates");
         const pts = coords ? parsearCoordsKmlCliente(coords.textContent) : [];
         if (pts.length) {
           const mid = pts[Math.floor(pts.length / 2)];
           return { lat: mid[1], lon: mid[0], geometria: { type: "LineString", coordinates: pts } };
         }
       }
-      const mg = Array.from(pm.children).find((c) => c.localName === "MultiGeometry");
+      const mg = primerHijo(pm, "MultiGeometry");
       if (mg) {
         const polys = [];
-        mg.querySelectorAll("Polygon").forEach((p) => {
+        porTag(mg, "Polygon").forEach((p) => {
           const rings = leerPoly(p);
           if (rings) polys.push(rings);
         });
@@ -4287,9 +4294,10 @@ ${foldersXml.join("\n")}
               : { type: "MultiPolygon", coordinates: polys },
           };
         }
-        const pt = mg.querySelector("Point > coordinates");
-        if (pt) {
-          const pts = parsearCoordsKmlCliente(pt.textContent);
+        const ptsEl = porTag(mg, "Point");
+        if (ptsEl.length) {
+          const coords = primerHijo(ptsEl[0], "coordinates");
+          const pts = coords ? parsearCoordsKmlCliente(coords.textContent) : [];
           if (pts.length) return { lat: pts[0][1], lon: pts[0][0], geometria: null };
         }
       }
@@ -4299,35 +4307,40 @@ ${foldersXml.join("\n")}
     function procesarKmlCliente(nombreArchivo, textoKml) {
       const parser = new DOMParser();
       const xml = parser.parseFromString(textoKml, "application/xml");
-      if (xml.querySelector("parsererror")) {
+      if (xml.getElementsByTagName("parsererror").length) {
         throw new Error(`El archivo ${nombreArchivo} no es un KML XML válido.`);
       }
+      const porTag = (el, tag) => Array.from(el.getElementsByTagNameNS("*", tag));
+      const primerHijo = (el, tag) => Array.from(el.children).find((c) => c.localName === tag) || null;
 
       const schemaFields = new Map();
-      xml.querySelectorAll("SimpleField").forEach((sf) => {
+      porTag(xml, "SimpleField").forEach((sf) => {
         const fname = sf.getAttribute("name") || "";
-        const dn = sf.querySelector("displayName")?.textContent?.trim() || fname;
+        const dn = primerHijo(sf, "displayName")?.textContent?.trim() || fname;
         if (fname) schemaFields.set(fname, dn);
       });
 
       const styleColors = new Map();
-      xml.querySelectorAll("Style[id]").forEach((st) => {
-        const sid = st.getAttribute("id");
+      porTag(xml, "Style").forEach((st) => {
+        const sid = st.getAttribute("id") || st.getAttributeNS("http://www.opengis.net/kml/2.2", "id");
+        const ls = primerHijo(st, "LineStyle");
+        const ps = primerHijo(st, "PolyStyle");
+        const is = primerHijo(st, "IconStyle");
         const colTxt =
-          st.querySelector("LineStyle > color")?.textContent ||
-          st.querySelector("PolyStyle > color")?.textContent ||
-          st.querySelector("IconStyle > color")?.textContent ||
+          (ls && primerHijo(ls, "color")?.textContent) ||
+          (ps && primerHijo(ps, "color")?.textContent) ||
+          (is && primerHijo(is, "color")?.textContent) ||
           "";
         const hex = kmlColorAHex(colTxt);
         if (sid && hex) styleColors.set(sid, hex);
       });
 
       const styleMapColors = new Map();
-      xml.querySelectorAll("StyleMap[id]").forEach((sm) => {
+      porTag(xml, "StyleMap").forEach((sm) => {
         const smId = sm.getAttribute("id");
-        sm.querySelectorAll("Pair").forEach((pair) => {
-          if (pair.querySelector("key")?.textContent?.trim() === "normal") {
-            const target = (pair.querySelector("styleUrl")?.textContent || "").trim().replace(/^#/, "");
+        porTag(sm, "Pair").forEach((pair) => {
+          if (primerHijo(pair, "key")?.textContent?.trim() === "normal") {
+            const target = (primerHijo(pair, "styleUrl")?.textContent || "").trim().replace(/^#/, "");
             if (styleColors.has(target)) styleMapColors.set(smId, styleColors.get(target));
           }
         });
@@ -4340,13 +4353,13 @@ ${foldersXml.join("\n")}
       const recorrer = (nodo, carpeta) => {
         Array.from(nodo.children).forEach((ch) => {
           if (ch.localName === "Folder" || ch.localName === "Document") {
-            const subNombre = Array.from(ch.children).find((x) => x.localName === "name")?.textContent?.trim() || carpeta;
+            const subNombre = primerHijo(ch, "name")?.textContent?.trim() || carpeta;
             recorrer(ch, subNombre);
           } else if (ch.localName === "Placemark") {
             idx++;
-            const nombre = limpiarTexto(Array.from(ch.children).find((x) => x.localName === "name")?.textContent || "");
+            const nombre = limpiarTexto(primerHijo(ch, "name")?.textContent || "");
             const meta = {};
-            ch.querySelectorAll("SimpleData").forEach((sd) => {
+            porTag(ch, "SimpleData").forEach((sd) => {
               const k = sd.getAttribute("name") || "";
               const label = schemaFields.get(k) || k;
               if (sd.textContent?.trim()) {
@@ -4354,9 +4367,9 @@ ${foldersXml.join("\n")}
                 meta[k.toLowerCase()] = sd.textContent.trim();
               }
             });
-            ch.querySelectorAll("Data").forEach((dt) => {
+            porTag(ch, "Data").forEach((dt) => {
               const k = dt.getAttribute("name") || "";
-              const v = dt.querySelector("value")?.textContent?.trim() || "";
+              const v = primerHijo(dt, "value")?.textContent?.trim() || "";
               if (k && v) meta[k.toLowerCase()] = v;
             });
             const pick = (...keys) => {
@@ -4367,17 +4380,17 @@ ${foldersXml.join("\n")}
             };
 
             const munOrig = pick("MUNICIPIO", "nom_munici", "Municipio");
-            const { norm: munNorm, ref: munRef } = normalizarMunicipioCliente(munOrig);
+            const { nombre: munNorm, ref: munRef } = normalizarMunicipio(munOrig);
             const parroquia = pick("PARROQUIA", "nom_parroq", "Parroquia (PDF)", "Parroquia");
             const comunidad = pick("CoMUNA Y CIRCUITO", "Comuna y Circuito (Excel)", "comuna", "COMUNA", "circuito");
             const responsable = pick("VOCERO", "NOM VOC", "nombre", "Responsable");
             const telefono = pick("TLF_VOCERO", "TEL VOC", "telefono", "Telefono");
             const sectorBruto = pick("sector", "Tipo CC (Excel)", "TIPO CONSEJO COMUNAL") || carpeta || "Comunas";
-            const sector = normalizarSectorCliente(sectorBruto, (carpeta + nombre).toLowerCase().includes("comun") ? "Comunas" : "Instituciones");
+            const sector = normalizarSector(sectorBruto, (carpeta + nombre).toLowerCase().includes("comun") ? "Comunas" : "Instituciones");
 
             const { lat, lon, geometria } = extraerGeometriaKmlCliente(ch);
-            const val = validarCoordenadaCliente(lat, lon, munRef, munOrig, ["KML"]);
-            const styleId = (Array.from(ch.children).find((x) => x.localName === "styleUrl")?.textContent || "").trim().replace(/^#/, "");
+            const val = validarCoordenada(lat, lon, munRef, munOrig, ["KML"]);
+            const styleId = (primerHijo(ch, "styleUrl")?.textContent || "").trim().replace(/^#/, "");
             const colorHex = styleMapColors.get(styleId) || styleColors.get(styleId) || null;
 
             const reg = {
@@ -4389,14 +4402,14 @@ ${foldersXml.join("\n")}
               nombre: nombre || `Elemento KML #${idx}`,
               municipio: munNorm || munOrig || "Sin especificar",
               municipio_original: munOrig,
-              municipio_detectado: val.mun_detectado,
+              municipio_detectado: val.munDetectado,
               parroquia: parroquia || "Sin especificar",
               comunidad,
               responsable,
               telefono,
               lat: lat !== null ? Number(lat.toFixed(6)) : null,
               lon: lon !== null ? Number(lon.toFixed(6)) : null,
-              distancia_km: val.distancia_km,
+              distancia_km: val.distKm,
               coincide_municipio: val.coincide,
               diagnostico: val.diagnostico,
             };
@@ -4456,30 +4469,36 @@ ${foldersXml.join("\n")}
       }
 
       const nuevos = [];
-      for (const file of files) {
-        if (/\.kml$/i.test(file.name)) {
-          const texto = await file.text();
-          nuevos.push(...procesarKmlCliente(file.name, texto));
-        } else if (/\.kmz$/i.test(file.name)) {
-          if (typeof JSZip === "undefined") {
-            alert("No se pudo cargar el lector de KMZ. Verifica tu conexión a internet.");
-            return;
-          }
-          const zip = await JSZip.loadAsync(await file.arrayBuffer());
-          const kmlEntry = zip.file("doc.kml") || Object.values(zip.files).find((zf) => /\.kml$/i.test(zf.name));
-          if (kmlEntry) {
-            const texto = await kmlEntry.async("string");
+      try {
+        for (const file of files) {
+          if (/\.kml$/i.test(file.name)) {
+            const texto = await file.text();
             nuevos.push(...procesarKmlCliente(file.name, texto));
+          } else if (/\.kmz$/i.test(file.name)) {
+            if (typeof JSZip === "undefined") {
+              alert("No se pudo cargar el lector de KMZ. Verifica tu conexión a internet.");
+              return;
+            }
+            const zip = await JSZip.loadAsync(await file.arrayBuffer());
+            const kmlEntry = zip.file("doc.kml") || Object.values(zip.files).find((zf) => /\.kml$/i.test(zf.name));
+            if (kmlEntry) {
+              const texto = await kmlEntry.async("string");
+              nuevos.push(...procesarKmlCliente(file.name, texto));
+            }
+          } else {
+            if (typeof XLSX === "undefined") {
+              alert("No se pudo cargar el lector de Excel. Verifica tu conexión a internet.");
+              return;
+            }
+            const buf = await file.arrayBuffer();
+            const regs = procesarWorkbookCliente(file.name, buf);
+            nuevos.push(...regs);
           }
-        } else {
-          if (typeof XLSX === "undefined") {
-            alert("No se pudo cargar el lector de Excel. Verifica tu conexión a internet.");
-            return;
-          }
-          const buf = await file.arrayBuffer();
-          const regs = procesarWorkbookCliente(file.name, buf);
-          nuevos.push(...regs);
         }
+      } catch (err) {
+        alert("Error al procesar el archivo: " + (err?.message || err));
+        elSubtitulo.textContent = "Error al procesar el archivo";
+        return;
       }
 
       // Acumular reemplazando archivos del mismo nombre para poder subir por sectores uno a uno
